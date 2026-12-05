@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        UniFFI 生成的绑定通过 Class.forName("java.lang.ref.Cleaner") 做运行时探测，
+        低版本 API 会回退到 JNA Cleaner；lint 无法识别该守卫，故仅对生成文件关闭 NewApi。
+    -->
+    <issue id="NewApi">
+        <ignore path="src/main/generated/kotlin/dev/jasmine/agent/jasmine.kt" />
+    </issue>
+</lint>

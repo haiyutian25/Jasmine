@@ -1,0 +1,169 @@
+package com.jasmine.feature.home
+
+import androidx.annotation.MainThread
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.jasmine.core.common.AppResult
+import com.jasmine.core.logger.Logger
+import com.jasmine.core.ui.EffectKind
+import com.jasmine.core.ui.EnqueueOutcome
+import com.jasmine.core.ui.PendingEffect
+import com.jasmine.core.ui.decideEffectEnqueue
+import com.jasmine.domain.model.ChatMessage
+import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.repository.ChatRepository
+import com.jasmine.domain.repository.ChatSettingsRepository
+import com.jasmine.domain.usecase.SendMessageUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+
+@HiltViewModel
+internal class HomeViewModel @Inject constructor(
+    private val chatRepository: ChatRepository,
+    private val chatSettingsRepository: ChatSettingsRepository,
+    private val sendMessage: SendMessageUseCase,
+    private val logger: Logger,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(HomeUiState())
+    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    private val effectIds = AtomicLong()
+    private var sendJob: Job? = null
+    private var settingsJob: Job? = null
+    private var resetJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            chatSettingsRepository.settings.collect { settings ->
+                dispatch(HomeMutation.SettingsLoaded(settings?.isConfigured == true))
+            }
+        }
+        viewModelScope.launch {
+            chatRepository.messages.collect { messages ->
+                dispatch(HomeMutation.MessagesLoaded(messages.map(ChatMessage::toUi)))
+            }
+        }
+    }
+
+    @MainThread
+    fun onEvent(event: HomeUiEvent) {
+        when (event) {
+            is HomeUiEvent.SendMessage -> send(event.text)
+            is HomeUiEvent.SaveSettings -> saveSettings(event)
+            HomeUiEvent.OpenSettings -> dispatch(HomeMutation.SettingsOpened)
+            HomeUiEvent.DismissSettings -> dispatch(HomeMutation.SettingsDismissed)
+            HomeUiEvent.ClearConversation -> clearConversation()
+            HomeUiEvent.DismissError -> dispatch(HomeMutation.ErrorCleared)
+            HomeUiEvent.RecoverBlockedActions -> dispatch(HomeMutation.BlockedActionsRecovered)
+            is HomeUiEvent.EffectHandleFailed -> logger.warn(
+                "Effect handling failed: id=${event.id}, kind=${event.failure}",
+            )
+            is HomeUiEvent.EffectConsumed -> dispatch(HomeMutation.EffectConsumed(event.id))
+        }
+    }
+
+    private fun saveSettings(event: HomeUiEvent.SaveSettings) {
+        if (settingsJob?.isActive == true) return
+        dispatch(HomeMutation.SettingsSaveStarted)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val settings = ChatSettings(
+                    baseUrl = event.baseUrl,
+                    model = event.model,
+                    apiKey = event.apiKey,
+                )
+                when (val result = chatSettingsRepository.save(settings)) {
+                    is AppResult.Success -> dispatch(HomeMutation.SettingsSaveFinished)
+                    is AppResult.Failure -> {
+                        dispatch(HomeMutation.SettingsSaveFailed(result.error))
+                        enqueueEffect(
+                            key = "home.settings.failure",
+                            effect = HomeUiEffect.ShowMessage(result.error.toHomeUiText()),
+                        )
+                    }
+                }
+            } finally {
+                dispatch(HomeMutation.SettingsSaveFinished)
+            }
+        }
+        settingsJob = job
+        job.start()
+    }
+
+    private fun send(text: String) {
+        if (sendJob?.isActive == true) return
+        dispatch(HomeMutation.SendStarted)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                when (val result = sendMessage(text)) {
+                    is AppResult.Success -> Unit
+                    is AppResult.Failure -> {
+                        dispatch(HomeMutation.SendFailed(result.error))
+                        enqueueEffect(
+                            key = "home.send.failure",
+                            effect = HomeUiEffect.ShowMessage(result.error.toHomeUiText()),
+                        )
+                    }
+                }
+            } finally {
+                dispatch(HomeMutation.SendFinished)
+            }
+        }
+        sendJob = job
+        job.start()
+    }
+
+    private fun clearConversation() {
+        if (resetJob?.isActive == true) return
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            when (val result = chatRepository.resetConversation()) {
+                is AppResult.Success -> dispatch(HomeMutation.ErrorCleared)
+                is AppResult.Failure -> enqueueEffect(
+                    key = "home.reset.failure",
+                    effect = HomeUiEffect.ShowMessage(result.error.toHomeUiText()),
+                )
+            }
+        }
+        resetJob = job
+        job.start()
+    }
+
+    @MainThread
+    private fun enqueueEffect(key: String, effect: HomeUiEffect) {
+        val pending = PendingEffect(effectIds.getAndIncrement(), key, EffectKind.MESSAGE, effect)
+        var outcome: EnqueueOutcome? = null
+        writeState { state ->
+            val decision = decideEffectEnqueue(state.pendingEffects, state.blockedActions, pending)
+            outcome = decision.outcome
+            state.copy(
+                pendingEffects = decision.effects,
+                blockedActions = decision.blockedActions,
+                effectRecoveryRequired = decision.outcome == EnqueueOutcome.ACTION_BLOCKED ||
+                    decision.outcome == EnqueueOutcome.ACTION_OVERFLOW,
+            )
+        }
+        when (outcome) {
+            EnqueueOutcome.MESSAGE_REJECTED ->
+                logger.warn("Pending message rejected because the effect queue is full: $key")
+            EnqueueOutcome.ACTION_BLOCKED, EnqueueOutcome.ACTION_OVERFLOW ->
+                logger.error("Pending action blocked because the effect queue is full: $key")
+            EnqueueOutcome.ENQUEUED, EnqueueOutcome.MERGED, null -> Unit
+        }
+    }
+
+    private inline fun writeState(transform: (HomeUiState) -> HomeUiState) {
+        _uiState.update(transform)
+    }
+
+    private fun dispatch(mutation: HomeMutation) {
+        writeState { HomeReducer.reduce(it, mutation) }
+    }
+}

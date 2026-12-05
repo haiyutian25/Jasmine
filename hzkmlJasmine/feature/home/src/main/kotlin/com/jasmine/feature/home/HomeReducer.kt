@@ -1,0 +1,39 @@
+package com.jasmine.feature.home
+
+import com.jasmine.core.ui.EnqueueOutcome
+import com.jasmine.core.ui.recoverBlockedActions
+
+internal object HomeReducer {
+    fun reduce(state: HomeUiState, mutation: HomeMutation): HomeUiState = when (mutation) {
+        is HomeMutation.MessagesLoaded -> state.copy(messages = mutation.messages)
+        is HomeMutation.SettingsLoaded -> state.copy(
+            settingsConfigured = mutation.configured,
+            // 只在配置成功后关闭面板；未配置时不自动弹出，由用户点设置进入
+            isSettingsDialogVisible = if (mutation.configured) false else state.isSettingsDialogVisible,
+            error = if (mutation.configured) null else state.error,
+        )
+        HomeMutation.SettingsOpened -> state.copy(isSettingsDialogVisible = true)
+        HomeMutation.SettingsDismissed -> state.copy(isSettingsDialogVisible = false)
+        HomeMutation.SettingsSaveStarted -> state.copy(isSavingSettings = true, error = null)
+        HomeMutation.SettingsSaveFinished -> state.copy(isSavingSettings = false)
+        is HomeMutation.SettingsSaveFailed -> state.copy(
+            isSavingSettings = false,
+            error = mutation.error,
+        )
+        HomeMutation.SendStarted -> state.copy(isSending = true, error = null)
+        HomeMutation.SendFinished -> state.copy(isSending = false)
+        is HomeMutation.SendFailed -> state.copy(isSending = false, error = mutation.error)
+        HomeMutation.ErrorCleared -> state.copy(error = null)
+        is HomeMutation.EffectConsumed -> state.copy(
+            pendingEffects = state.pendingEffects.filterNot { it.id == mutation.id },
+        )
+        HomeMutation.BlockedActionsRecovered -> {
+            val decision = recoverBlockedActions(state.pendingEffects, state.blockedActions)
+            state.copy(
+                pendingEffects = decision.effects,
+                blockedActions = decision.blockedActions,
+                effectRecoveryRequired = decision.outcome == EnqueueOutcome.ACTION_BLOCKED,
+            )
+        }
+    }
+}

@@ -1,0 +1,47 @@
+# ---- Rust ----
+target/
+**/target/
+
+# ---- 构建产物 / 分发目录 ----
+build/
+**/build/
+dist/
+**/dist/
+
+# ---- 原生库产物（scripts/build-android.ps1 生成后拷入 jniLibs）----
+hzkmlJasmine/data/src/main/jniLibs/**/*.so
+
+# ---- Gradle / Kotlin ----
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+local.properties
+captures/
+*.hprof
+lint-results-*.html
+lint-results-*.xml
+
+# ---- Android 打包产物 ----
+*.apk
+*.aab
+*.aar
+*.jks
+*.keystore
+
+# ---- NDK / CMake ----
+.externalNativeBuild/
+.cxx/
+
+# ---- IDE / 系统 ----
+.idea/
+*.iml
+.vscode/
+.codebuddy/
+.DS_Store
+Thumbs.db
+
+# ---- 日志与临时文件 ----
+*.log
+hs_err_pid*
+*.tmp
