@@ -1,0 +1,12 @@
+# Android 15 起要求 16KB 页大小对齐的 .so；显式传入链接参数。
+# 仅对 Android 目标生效，不影响 Windows/host 构建。
+# 放到 workspace 根，`cargo` / `cargo ndk` 在任何成员 crate 下构建都生效。
+
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

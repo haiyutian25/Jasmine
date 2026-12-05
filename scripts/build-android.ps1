@@ -6,7 +6,7 @@
 #   - Android NDK (r26+), located via -NdkPath, ANDROID_NDK_HOME, or ANDROID_HOME/ndk
 #
 # Outputs:
-#   ja-ffi/dist/jniLibs/<abi>/libjasmine_ffi.so
+#   crates/ffi/dist/jniLibs/<abi>/libjasmine_ffi.so
 #   bindings/kotlin/dev/jasmine/agent/jasmine.kt
 
 param(
@@ -18,8 +18,10 @@ param(
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$ffiDir = Join-Path $root "ja-ffi"
+$ffiDir = Join-Path $root "crates/ffi"
 $bindingsDir = Join-Path $root "bindings/kotlin"
+# workspace 共享 target 目录
+$hostTarget = Join-Path $root "target"
 $targets = @("aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android")
 $abis = @("arm64-v8a", "armeabi-v7a", "x86_64")
 
@@ -68,7 +70,7 @@ try {
 
         Write-Host "Generating Kotlin bindings..."
         cargo run -q --features cli --bin uniffi-bindgen -- generate `
-            --library target/debug/jasmine_ffi.dll `
+            --library (Join-Path $hostTarget "debug/jasmine_ffi.dll") `
             --language kotlin `
             --out-dir $bindingsDir `
             --config uniffi.toml `

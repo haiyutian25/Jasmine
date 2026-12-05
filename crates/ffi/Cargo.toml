@@ -1,0 +1,27 @@
+[package]
+name = "jasmine-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UniFFI 桥接层：把 protocol / model / core / telemetry 组装成对 Kotlin 友好的 API"
+
+[lib]
+name = "jasmine_ffi"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+jasmine-core.workspace = true
+jasmine-config.workspace = true
+jasmine-model.workspace = true
+jasmine-protocol.workspace = true
+jasmine-telemetry.workspace = true
+thiserror.workspace = true
+uniffi = { version = "0.29" }
+
+[features]
+cli = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]

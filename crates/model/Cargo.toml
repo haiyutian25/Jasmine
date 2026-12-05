@@ -1,0 +1,16 @@
+[package]
+name = "jasmine-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "模型层：供应商端口 + OpenAI 兼容 chat completions 适配器"
+
+[dependencies]
+jasmine-protocol.workspace = true
+jasmine-config.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# tls 走 rustls（ring），可交叉编译到 Android，不依赖系统 OpenSSL。
+ureq = { version = "2.12", default-features = false, features = ["json", "tls", "gzip"] }

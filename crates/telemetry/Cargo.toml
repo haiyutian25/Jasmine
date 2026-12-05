@@ -1,0 +1,24 @@
+[package]
+name = "jasmine-telemetry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "遥测：tracing 初始化 + Agent 指标（实现 jasmine-protocol 的 TurnObserver 端口）"
+
+[dependencies]
+jasmine-protocol.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# 关闭默认特性以避免启用 tracing-log，否则 Android 上
+# tracing -> android_logger -> tracing 会形成日志回环。
+tracing-subscriber = { version = "0.3", default-features = false, features = [
+    "std",
+    "fmt",
+    "ansi",
+    "json",
+    "registry",
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.14"
+log = "0.4"

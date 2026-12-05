@@ -1390,7 +1390,7 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 
 /**
- * 对 Kotlin 暴露的唯一入口对象。
+ * 对 Kotlin 暴露的唯一会话入口对象。
  *
  * 内部用 `Mutex` 串行化会话：同一 Agent 上的并发调用会排队，
  * 避免历史被交错写入。
@@ -1420,7 +1420,7 @@ public interface JasmineAgentInterface {
 }
 
 /**
- * 对 Kotlin 暴露的唯一入口对象。
+ * 对 Kotlin 暴露的唯一会话入口对象。
  *
  * 内部用 `Mutex` 串行化会话：同一 Agent 上的并发调用会排队，
  * 避免历史被交错写入。

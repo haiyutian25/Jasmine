@@ -1,0 +1,13 @@
+[package]
+name = "jasmine-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Agent Loop：对话历史、轮次执行与编排"
+
+[dependencies]
+jasmine-protocol.workspace = true
+jasmine-config.workspace = true
+jasmine-model.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

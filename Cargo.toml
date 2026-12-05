@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/config",
+    "crates/model",
+    "crates/core",
+    "crates/telemetry",
+    "crates/ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+jasmine-protocol = { path = "crates/protocol" }
+jasmine-config = { path = "crates/config" }
+jasmine-model = { path = "crates/model" }
+jasmine-core = { path = "crates/core" }
+jasmine-telemetry = { path = "crates/telemetry" }
+jasmine-ffi = { path = "crates/ffi" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = "debuginfo"

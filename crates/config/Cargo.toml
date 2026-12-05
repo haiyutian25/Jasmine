@@ -1,0 +1,6 @@
+[package]
+name = "jasmine-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "配置：模型连接参数与 Agent 运行参数"

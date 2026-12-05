@@ -9,7 +9,7 @@ dist/
 **/dist/
 
 # ---- 原生库产物（scripts/build-android.ps1 生成后拷入 jniLibs）----
-hzkmlJasmine/data/src/main/jniLibs/**/*.so
+android/data/src/main/jniLibs/**/*.so
 
 # ---- Gradle / Kotlin ----
 .gradle/

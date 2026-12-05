@@ -1,0 +1,5 @@
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+# Android target 由 scripts/build-android.ps1 自检补齐，避免 host 上跑 cargo test
+# 时无谓下载三个交叉编译 target。
