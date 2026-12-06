@@ -4,6 +4,8 @@ import com.jasmine.core.common.AppError
 import com.jasmine.core.ui.EffectHandleFailure
 import com.jasmine.core.ui.PendingEffect
 import com.jasmine.core.ui.UiText
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 
@@ -15,6 +17,8 @@ internal data class HomeUiState(
     val isSavingSettings: Boolean = false,
     val isSettingsOpen: Boolean = false,
     val navigationStyle: NavigationStyle = NavigationStyle.SPRING,
+    val appTheme: AppTheme = AppTheme.SYSTEM,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val error: AppError? = null,
     val pendingEffects: List<PendingEffect<HomeUiEffect>> = emptyList(),
     val blockedActions: List<PendingEffect<HomeUiEffect>> = emptyList(),
@@ -37,6 +41,8 @@ internal sealed interface HomeUiEvent {
     data object OpenSettings : HomeUiEvent
     data object DismissSettings : HomeUiEvent
     data class SetNavigationStyle(val style: NavigationStyle) : HomeUiEvent
+    data class SetAppTheme(val theme: AppTheme) : HomeUiEvent
+    data class SetAppLanguage(val language: AppLanguage) : HomeUiEvent
     data object ClearConversation : HomeUiEvent
     data object DismissError : HomeUiEvent
     data object RecoverBlockedActions : HomeUiEvent

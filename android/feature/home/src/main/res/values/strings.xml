@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设置页文案；中文是默认语言，英文见 values-en。 -->
+<resources>
+    <string name="settings_title">设置</string>
+    <string name="settings_provider">供应商设置</string>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_navigation_style">导航样式</string>
+    <string name="settings_provider_configured">%1$s · 接口已配置</string>
+    <string name="settings_provider_unconfigured">未配置，填写接口地址、模型与密钥</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_selected">已选中</string>
+    <string name="settings_endpoint_label">接口地址（baseUrl）</string>
+    <string name="settings_model_label">模型名</string>
+    <string name="settings_api_key_label">API Key</string>
+    <string name="settings_save">保存并开始</string>
+    <string name="settings_saving">正在保存</string>
+    <string name="settings_acknowledge">知道了</string>
+    <string name="settings_credentials_hint">配置只保存在本机，不随安装包分发</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_theme_system_desc">随系统设置自动切换（默认）</string>
+    <string name="settings_theme_light_desc">始终使用浅色页面</string>
+    <string name="settings_theme_dark_desc">始终使用深色页面</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_chinese">中文</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_system_desc">随系统语言切换（默认）</string>
+    <string name="settings_language_chinese_desc">设置页显示简体中文</string>
+    <string name="settings_language_english_desc">设置页显示英文</string>
+    <string name="settings_nav_spring">圆形指示器</string>
+    <string name="settings_nav_liquid">液体凸起</string>
+    <string name="settings_nav_spring_desc">选中项由圆形高亮弹簧式移动，视觉更稳（默认）</string>
+    <string name="settings_nav_liquid_desc">选中项由液体拉伸的凸起标记，更活泼</string>
+    <string name="nav_chat">对话</string>
+    <string name="nav_page_two">页面 2</string>
+    <string name="nav_page_three">页面 3</string>
+    <string name="nav_placeholder_hint">空白页面，等待填入内容</string>
+</resources>

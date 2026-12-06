@@ -9,9 +9,12 @@ import com.jasmine.core.ui.EffectKind
 import com.jasmine.core.ui.EnqueueOutcome
 import com.jasmine.core.ui.PendingEffect
 import com.jasmine.core.ui.decideEffectEnqueue
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatMessage
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
+import com.jasmine.domain.repository.AppLanguageRepository
 import com.jasmine.domain.repository.ChatRepository
 import com.jasmine.domain.repository.ChatSettingsRepository
 import com.jasmine.domain.repository.UiPreferencesRepository
@@ -32,6 +35,7 @@ internal class HomeViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val chatSettingsRepository: ChatSettingsRepository,
     private val uiPreferencesRepository: UiPreferencesRepository,
+    private val appLanguageRepository: AppLanguageRepository,
     private val sendMessage: SendMessageUseCase,
     private val logger: Logger,
 ) : ViewModel() {
@@ -44,6 +48,8 @@ internal class HomeViewModel @Inject constructor(
     private var resetJob: Job? = null
 
     init {
+        // 语言由系统按应用保存，没有 Flow：启动时读一次，切换时 Activity 会重建
+        dispatch(HomeMutation.AppLanguageLoaded(appLanguageRepository.current()))
         viewModelScope.launch {
             chatSettingsRepository.settings.collect { settings ->
                 dispatch(HomeMutation.SettingsLoaded(settings))
@@ -52,6 +58,11 @@ internal class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             uiPreferencesRepository.navigationStyle.collect { style ->
                 dispatch(HomeMutation.NavigationStyleLoaded(style))
+            }
+        }
+        viewModelScope.launch {
+            uiPreferencesRepository.appTheme.collect { theme ->
+                dispatch(HomeMutation.AppThemeLoaded(theme))
             }
         }
         viewModelScope.launch {
@@ -69,6 +80,8 @@ internal class HomeViewModel @Inject constructor(
             HomeUiEvent.OpenSettings -> dispatch(HomeMutation.SettingsOpened)
             HomeUiEvent.DismissSettings -> dispatch(HomeMutation.SettingsDismissed)
             is HomeUiEvent.SetNavigationStyle -> saveNavigationStyle(event.style)
+            is HomeUiEvent.SetAppTheme -> saveAppTheme(event.theme)
+            is HomeUiEvent.SetAppLanguage -> saveAppLanguage(event.language)
             HomeUiEvent.ClearConversation -> clearConversation()
             HomeUiEvent.DismissError -> dispatch(HomeMutation.ErrorCleared)
             HomeUiEvent.RecoverBlockedActions -> dispatch(HomeMutation.BlockedActionsRecovered)
@@ -76,6 +89,28 @@ internal class HomeViewModel @Inject constructor(
                 "Effect handling failed: id=${event.id}, kind=${event.failure}",
             )
             is HomeUiEvent.EffectConsumed -> dispatch(HomeMutation.EffectConsumed(event.id))
+        }
+    }
+
+    /**
+     * 语言写进系统后 AppCompat 会重建 Activity；重建前先把选择写进状态，
+     * 避免重建期间设置页短暂显示旧选项。
+     */
+    private fun saveAppLanguage(language: AppLanguage) {
+        dispatch(HomeMutation.AppLanguageLoaded(language))
+        appLanguageRepository.set(language)
+    }
+
+    /** 主题同样由仓库 Flow 回灌：写入成功后应用根结点会整体换肤。 */
+    private fun saveAppTheme(theme: AppTheme) {
+        viewModelScope.launch {
+            when (val result = uiPreferencesRepository.saveAppTheme(theme)) {
+                is AppResult.Success -> Unit
+                is AppResult.Failure -> enqueueEffect(
+                    key = "home.appTheme.failure",
+                    effect = HomeUiEffect.ShowMessage(result.error.toHomeUiText()),
+                )
+            }
         }
     }
 

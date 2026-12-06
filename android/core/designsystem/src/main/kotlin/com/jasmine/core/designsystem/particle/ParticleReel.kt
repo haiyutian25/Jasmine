@@ -5,7 +5,6 @@
 package com.jasmine.core.designsystem.particle
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -46,6 +46,11 @@ import kotlin.math.hypot
  * The word the particles assemble into: the name the app is listed under.
  */
 private const val PARTICLE_WORD = "Jasmine"
+
+/**
+ * 底色亮度低于该值视为深色舞台，拖尾才用加色混合。
+ */
+private const val LIGHT_SURFACE_LUMINANCE = 0.5f
 
 /**
  * One loop of the reel, in seconds.
@@ -278,7 +283,8 @@ private fun DrawScope.drawIrisClose(
 @Composable
 private fun particlePalette(): ParticlePalette {
     val scheme = MaterialTheme.colorScheme
-    val isDark = isSystemInDarkTheme()
+    // 用当前主题的底色判断明暗：应用可以强制深色，系统是否深色并不代表此刻的画面
+    val isDark = scheme.background.luminance() < LIGHT_SURFACE_LUMINANCE
     return remember(scheme, isDark) {
         ParticlePalette(
             background = scheme.background,

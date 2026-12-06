@@ -6,9 +6,12 @@ import com.jasmine.core.common.NetworkKind
 import com.jasmine.core.logger.Logger
 import com.jasmine.core.testing.MainDispatcherRule
 import com.jasmine.core.ui.EffectKind
+import com.jasmine.domain.fake.FakeAppLanguageRepository
 import com.jasmine.domain.fake.FakeChatRepository
 import com.jasmine.domain.fake.FakeChatSettingsRepository
 import com.jasmine.domain.fake.FakeUiPreferencesRepository
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 import com.jasmine.domain.usecase.SendMessageUseCase
@@ -151,12 +154,39 @@ class HomeViewModelTest {
         assertEquals(NavigationStyle.LIQUID, viewModel.uiState.value.navigationStyle)
     }
 
+    @Test
+    fun appThemeIsSavedAndExposed() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        val viewModel = environment.viewModel()
+        advanceUntilIdle()
+
+        viewModel.onEvent(HomeUiEvent.SetAppTheme(AppTheme.DARK))
+        advanceUntilIdle()
+
+        assertEquals(AppTheme.DARK, environment.uiPreferences.savedThemes.single())
+        assertEquals(AppTheme.DARK, viewModel.uiState.value.appTheme)
+    }
+
+    @Test
+    fun appLanguageIsSavedAndExposed() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        val viewModel = environment.viewModel()
+        advanceUntilIdle()
+
+        viewModel.onEvent(HomeUiEvent.SetAppLanguage(AppLanguage.ENGLISH))
+        advanceUntilIdle()
+
+        assertEquals(AppLanguage.ENGLISH, environment.appLanguage.saved.single())
+        assertEquals(AppLanguage.ENGLISH, viewModel.uiState.value.appLanguage)
+    }
+
     private class Environment(configured: Boolean = true) {
         val chat = FakeChatRepository()
         val settings = FakeChatSettingsRepository(
             if (configured) ChatSettings("https://example.com", "model", "key") else null,
         )
         val uiPreferences = FakeUiPreferencesRepository()
+        val appLanguage = FakeAppLanguageRepository()
         val logger = object : Logger {
             override fun warn(message: String) = Unit
             override fun error(message: String, throwable: Throwable?) = Unit
@@ -166,6 +196,7 @@ class HomeViewModelTest {
             chat,
             settings,
             uiPreferences,
+            appLanguage,
             SendMessageUseCase(chat),
             logger,
         )

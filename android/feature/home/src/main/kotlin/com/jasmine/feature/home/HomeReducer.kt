@@ -13,6 +13,8 @@ internal object HomeReducer {
             error = if (mutation.settings?.isConfigured == true) null else state.error,
         )
         is HomeMutation.NavigationStyleLoaded -> state.copy(navigationStyle = mutation.style)
+        is HomeMutation.AppThemeLoaded -> state.copy(appTheme = mutation.theme)
+        is HomeMutation.AppLanguageLoaded -> state.copy(appLanguage = mutation.language)
         HomeMutation.SettingsOpened -> state.copy(isSettingsOpen = true)
         HomeMutation.SettingsDismissed -> state.copy(isSettingsOpen = false)
         HomeMutation.SettingsSaveStarted -> state.copy(isSavingSettings = true, error = null)

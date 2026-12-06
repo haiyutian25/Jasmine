@@ -4,6 +4,8 @@ import com.jasmine.core.common.AppError
 import com.jasmine.core.common.NetworkKind
 import com.jasmine.core.ui.EffectKind
 import com.jasmine.core.ui.PendingEffect
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 import org.junit.Assert.assertEquals
@@ -59,6 +61,24 @@ class HomeReducerTest {
 
         val reopened = HomeReducer.reduce(dismissed, HomeMutation.SettingsOpened)
         assertTrue(reopened.isSettingsOpen)
+    }
+
+    @Test
+    fun appThemeIsTakenFromTheRepository() {
+        val dark = HomeReducer.reduce(HomeUiState(), HomeMutation.AppThemeLoaded(AppTheme.DARK))
+        assertEquals(AppTheme.DARK, dark.appTheme)
+
+        val system = HomeReducer.reduce(dark, HomeMutation.AppThemeLoaded(AppTheme.SYSTEM))
+        assertEquals(AppTheme.SYSTEM, system.appTheme)
+    }
+
+    @Test
+    fun appLanguageIsTakenFromTheRepository() {
+        val english = HomeReducer.reduce(
+            HomeUiState(),
+            HomeMutation.AppLanguageLoaded(AppLanguage.ENGLISH),
+        )
+        assertEquals(AppLanguage.ENGLISH, english.appLanguage)
     }
 
     @Test

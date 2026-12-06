@@ -37,6 +37,10 @@ internal fun HomeScreen(
         onOpenSettings = { viewModel.onEvent(HomeUiEvent.OpenSettings) },
         onDismissSettings = { viewModel.onEvent(HomeUiEvent.DismissSettings) },
         onSelectNavigationStyle = { style -> viewModel.onEvent(HomeUiEvent.SetNavigationStyle(style)) },
+        onSelectAppTheme = { theme -> viewModel.onEvent(HomeUiEvent.SetAppTheme(theme)) },
+        onSelectAppLanguage = { language ->
+            viewModel.onEvent(HomeUiEvent.SetAppLanguage(language))
+        },
         onClearConversation = { viewModel.onEvent(HomeUiEvent.ClearConversation) },
         onDismissError = { viewModel.onEvent(HomeUiEvent.DismissError) },
         onRecoverBlockedActions = { viewModel.onEvent(HomeUiEvent.RecoverBlockedActions) },

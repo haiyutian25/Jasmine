@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings page strings in English. -->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_provider">Model provider</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_navigation_style">Navigation style</string>
+    <string name="settings_provider_configured">%1$s · connected</string>
+    <string name="settings_provider_unconfigured">Not configured — add the endpoint, model and key</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_selected">Selected</string>
+    <string name="settings_endpoint_label">Endpoint (baseUrl)</string>
+    <string name="settings_model_label">Model</string>
+    <string name="settings_api_key_label">API key</string>
+    <string name="settings_save">Save and start</string>
+    <string name="settings_saving">Saving…</string>
+    <string name="settings_acknowledge">Got it</string>
+    <string name="settings_credentials_hint">Stored on this device only, never shipped with the app</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_system_desc">Match the device setting (default)</string>
+    <string name="settings_theme_light_desc">Always use the light page</string>
+    <string name="settings_theme_dark_desc">Always use the dark page</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_chinese">中文</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_system_desc">Match the device language (default)</string>
+    <string name="settings_language_chinese_desc">Show the settings in Simplified Chinese</string>
+    <string name="settings_language_english_desc">Show the settings in English</string>
+    <string name="settings_nav_spring">Round indicator</string>
+    <string name="settings_nav_liquid">Liquid bump</string>
+    <string name="settings_nav_spring_desc">A round highlight springs to the selected tab (default)</string>
+    <string name="settings_nav_liquid_desc">A liquid bump stretches towards the selected tab</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_page_two">Page 2</string>
+    <string name="nav_page_three">Page 3</string>
+    <string name="nav_placeholder_hint">Empty page — content coming soon</string>
+</resources>

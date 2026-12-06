@@ -7,6 +7,7 @@ import com.jasmine.core.common.AppResult
 import com.jasmine.core.logger.Logger
 import com.jasmine.data.local.LocalErrorMapper
 import com.jasmine.data.repository.UiPreferencesRepositoryImpl
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.NavigationStyle
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -54,5 +55,17 @@ class UiPreferencesRepositoryIntegrationTest {
         advanceUntilIdle()
 
         assertEquals(NavigationStyle.LIQUID, repository.navigationStyle.value)
+    }
+
+    @Test
+    fun themeDefaultsToSystemAndPersistsSelection() = runTest {
+        val repository = repository()
+        advanceUntilIdle()
+        assertEquals(AppTheme.SYSTEM, repository.appTheme.value)
+
+        assertTrue(repository.saveAppTheme(AppTheme.DARK) is AppResult.Success)
+        advanceUntilIdle()
+
+        assertEquals(AppTheme.DARK, repository.appTheme.value)
     }
 }

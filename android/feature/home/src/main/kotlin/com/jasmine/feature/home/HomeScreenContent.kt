@@ -1,5 +1,6 @@
 package com.jasmine.feature.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -69,16 +71,19 @@ import com.jasmine.core.designsystem.floating.nav.NavIcon
 import com.jasmine.core.designsystem.floating.nav.NavIcons
 import com.jasmine.core.ui.asString
 import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.NavigationStyle
 import kotlinx.coroutines.delay
 
 /**
- * 底部导航的入口。两个空白页是占位，等对应功能落地后替换名称与内容。
+ * 底部导航的入口。标签走字符串资源，换语言时跟着变；两个空白页是占位，
+ * 等对应功能落地后替换名称与内容。
  */
-internal enum class HomeTab(val label: String) {
-    CHAT("对话"),
-    PAGE_TWO("页面 2"),
-    PAGE_THREE("页面 3"),
+internal enum class HomeTab(@get:StringRes val labelRes: Int) {
+    CHAT(R.string.nav_chat),
+    PAGE_TWO(R.string.nav_page_two),
+    PAGE_THREE(R.string.nav_page_three),
 }
 
 /** 每个入口的图标，取自移植过来的描边图标集。 */
@@ -115,6 +120,8 @@ internal fun HomeScreenContent(
     onOpenSettings: () -> Unit,
     onDismissSettings: () -> Unit,
     onSelectNavigationStyle: (NavigationStyle) -> Unit,
+    onSelectAppTheme: (AppTheme) -> Unit,
+    onSelectAppLanguage: (AppLanguage) -> Unit,
     onClearConversation: () -> Unit,
     onDismissError: () -> Unit,
     onRecoverBlockedActions: () -> Unit,
@@ -140,6 +147,8 @@ internal fun HomeScreenContent(
             onBack = onDismissSettings,
             onSaveSettings = onSaveSettings,
             onSelectNavigationStyle = onSelectNavigationStyle,
+            onSelectAppTheme = onSelectAppTheme,
+            onSelectAppLanguage = onSelectAppLanguage,
             onDismissError = onDismissError,
         )
         return
@@ -159,15 +168,15 @@ internal fun HomeScreenContent(
                 onRecoverBlockedActions = onRecoverBlockedActions,
             )
 
-            HomeTab.PAGE_TWO -> HomePlaceholderPage(title = "页面 2")
-            HomeTab.PAGE_THREE -> HomePlaceholderPage(title = "页面 3")
+            HomeTab.PAGE_TWO -> HomePlaceholderPage(titleRes = R.string.nav_page_two)
+            HomeTab.PAGE_THREE -> HomePlaceholderPage(titleRes = R.string.nav_page_three)
         }
 
         // 底部悬浮导航：独立浮层，压在所有页面之上，自己只管绘制与手势上报。
         FloatingNav(
             tabs = HomeTab.entries,
             selectedIndex = selectedTab,
-            label = { tab -> tab.label },
+            label = { tab -> stringResource(tab.labelRes) },
             icon = { tab -> tab.icon },
             state = navState,
             style = FloatingNavStyle(barStyle = state.navigationStyle.toBarStyle()),
@@ -271,15 +280,15 @@ private fun ChatTab(
 
 /** 占位页：等对应功能落地后替换内容。 */
 @Composable
-private fun HomePlaceholderPage(title: String) {
+private fun HomePlaceholderPage(@StringRes titleRes: Int) {
     Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = title, style = MaterialTheme.typography.headlineSmall)
+        Text(text = stringResource(titleRes), style = MaterialTheme.typography.headlineSmall)
         Text(
-            text = "空白页面，等待填入内容",
+            text = stringResource(R.string.nav_placeholder_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 10.dp),
@@ -547,6 +556,8 @@ private fun HomeContentPreview() {
             onOpenSettings = {},
             onDismissSettings = {},
             onSelectNavigationStyle = {},
+            onSelectAppTheme = {},
+            onSelectAppLanguage = {},
             onClearConversation = {},
             onDismissError = {},
             onRecoverBlockedActions = {},

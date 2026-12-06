@@ -4,9 +4,11 @@ import com.jasmine.core.network.auth.TokenRefreshHandler
 import com.jasmine.data.remote.DemoTokenRefreshHandler
 import com.jasmine.data.remote.ItemApi
 import com.jasmine.data.remote.JsonPlaceholderItemApi
+import com.jasmine.data.repository.AppLanguageRepositoryImpl
 import com.jasmine.data.repository.ChatRepositoryImpl
 import com.jasmine.data.repository.ChatSettingsRepositoryImpl
 import com.jasmine.data.repository.UiPreferencesRepositoryImpl
+import com.jasmine.domain.repository.AppLanguageRepository
 import com.jasmine.domain.repository.ChatRepository
 import com.jasmine.domain.repository.ChatSettingsRepository
 import com.jasmine.domain.repository.UiPreferencesRepository
@@ -40,4 +42,10 @@ abstract class RepositoryModule {
     abstract fun bindUiPreferencesRepository(
         implementation: UiPreferencesRepositoryImpl,
     ): UiPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAppLanguageRepository(
+        implementation: AppLanguageRepositoryImpl,
+    ): AppLanguageRepository
 }

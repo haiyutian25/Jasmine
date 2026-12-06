@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.jasmine.core.common.AppError
 import com.jasmine.core.designsystem.JasmineTheme
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 import org.junit.Assert.assertEquals
@@ -23,7 +25,7 @@ import org.robolectric.annotation.Config
  * 消息可渲染、非阻断错误可见、Effect 恢复可操作。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "zh")
 class HomeScreenContentTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -39,6 +41,8 @@ class HomeScreenContentTest {
         onRecover: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
         onSelectStyle: (NavigationStyle) -> Unit = {},
+        onSelectTheme: (AppTheme) -> Unit = {},
+        onSelectLanguage: (AppLanguage) -> Unit = {},
         onDismissSettings: () -> Unit = {},
     ) {
         composeRule.setContent {
@@ -50,6 +54,8 @@ class HomeScreenContentTest {
                     onOpenSettings = onOpenSettings,
                     onDismissSettings = onDismissSettings,
                     onSelectNavigationStyle = onSelectStyle,
+                    onSelectAppTheme = onSelectTheme,
+                    onSelectAppLanguage = onSelectLanguage,
                     onClearConversation = {},
                     onDismissError = {},
                     onRecoverBlockedActions = onRecover,
@@ -94,6 +100,28 @@ class HomeScreenContentTest {
         // 菜单：返回到聊天
         composeRule.onNodeWithContentDescription("返回").performClick()
         assertTrue(closed)
+    }
+
+    @Test
+    fun appearanceSubpageSwitchesTheme() {
+        var selected: AppTheme? = null
+        setContent(HomeUiState(isSettingsOpen = true), onSelectTheme = { selected = it })
+
+        composeRule.onNodeWithText("外观").performClick()
+        composeRule.onNodeWithText("深色").performClick()
+
+        assertEquals(AppTheme.DARK, selected)
+    }
+
+    @Test
+    fun languageSubpageSwitchesLanguage() {
+        var selected: AppLanguage? = null
+        setContent(HomeUiState(isSettingsOpen = true), onSelectLanguage = { selected = it })
+
+        composeRule.onNodeWithText("语言").performClick()
+        composeRule.onNodeWithText("English").performClick()
+
+        assertEquals(AppLanguage.ENGLISH, selected)
     }
 
     @Test
@@ -151,5 +179,52 @@ class HomeScreenContentTest {
         composeRule.onNodeWithText("动作队列需要恢复", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("恢复动作队列").performClick()
         assertTrue(recovered)
+    }
+}
+
+/**
+ * 英文资源验收：同一套界面在 en 下必须显示 values-en 的文案，
+ * 证明导航与设置页的文字都走了字符串资源，没有写死中文。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class HomeScreenContentEnglishLocaleTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun setContent(state: HomeUiState) {
+        composeRule.setContent {
+            JasmineTheme {
+                HomeScreenContent(
+                    state = state,
+                    onSend = {},
+                    onSaveSettings = { _, _, _ -> },
+                    onOpenSettings = {},
+                    onDismissSettings = {},
+                    onSelectNavigationStyle = {},
+                    onSelectAppTheme = {},
+                    onSelectAppLanguage = {},
+                    onClearConversation = {},
+                    onDismissError = {},
+                    onRecoverBlockedActions = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun bottomNavigationLabelComesFromEnglishResource() {
+        setContent(HomeUiState())
+
+        composeRule.onNodeWithText("Chat").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsMenuRendersEnglishCopy() {
+        setContent(HomeUiState(isSettingsOpen = true))
+
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Model provider").assertIsDisplayed()
+        composeRule.onNodeWithText("Navigation style").assertIsDisplayed()
     }
 }

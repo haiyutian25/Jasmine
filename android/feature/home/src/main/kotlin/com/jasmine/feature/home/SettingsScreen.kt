@@ -1,6 +1,7 @@
 package com.jasmine.feature.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +43,17 @@ import androidx.compose.ui.unit.dp
 import com.jasmine.core.designsystem.floating.FloatingActionItem
 import com.jasmine.core.designsystem.floating.FloatingTopBar
 import com.jasmine.core.ui.asString
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.NavigationStyle
 
+/** 菜单卡片的细描边宽度，与参考工程的设置卡片一致。 */
+private val CardBorderWidth = 1.dp
+
 /** 设置页内部的子页面。 */
-internal enum class SettingsPage { MENU, PROVIDER, NAVIGATION_STYLE }
+internal enum class SettingsPage { MENU, PROVIDER, APPEARANCE, LANGUAGE, NAVIGATION_STYLE }
 
 /**
  * 设置：一个菜单页 + 每个功能一个子页面。
@@ -59,6 +67,8 @@ internal fun SettingsRoute(
     onBack: () -> Unit,
     onSaveSettings: (baseUrl: String, model: String, apiKey: String) -> Unit,
     onSelectNavigationStyle: (NavigationStyle) -> Unit,
+    onSelectAppTheme: (AppTheme) -> Unit,
+    onSelectAppLanguage: (AppLanguage) -> Unit,
     onDismissError: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
@@ -69,7 +79,8 @@ internal fun SettingsRoute(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
+        // 页面底色与主题一致，卡片才像浮在页面上
+        color = MaterialTheme.colorScheme.background,
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -77,6 +88,8 @@ internal fun SettingsRoute(
                     SettingsPage.MENU -> SettingsMenuPage(
                         state = state,
                         onOpenProvider = { page = SettingsPage.PROVIDER },
+                        onOpenAppearance = { page = SettingsPage.APPEARANCE },
+                        onOpenLanguage = { page = SettingsPage.LANGUAGE },
                         onOpenNavigation = { page = SettingsPage.NAVIGATION_STYLE },
                     )
 
@@ -84,6 +97,16 @@ internal fun SettingsRoute(
                         state = state,
                         onSave = onSaveSettings,
                         onDismissError = onDismissError,
+                    )
+
+                    SettingsPage.APPEARANCE -> AppearancePage(
+                        theme = state.appTheme,
+                        onSelect = onSelectAppTheme,
+                    )
+
+                    SettingsPage.LANGUAGE -> LanguagePage(
+                        language = state.appLanguage,
+                        onSelect = onSelectAppLanguage,
                     )
 
                     SettingsPage.NAVIGATION_STYLE -> NavigationStylePage(
@@ -98,7 +121,7 @@ internal fun SettingsRoute(
                 items = listOf(
                     FloatingActionItem(
                         id = "settings-back",
-                        contentDescription = "返回",
+                        contentDescription = stringResource(R.string.settings_back),
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         onClick = onUp,
                     ),
@@ -115,27 +138,42 @@ internal fun SettingsRoute(
 private fun SettingsMenuPage(
     state: HomeUiState,
     onOpenProvider: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenLanguage: () -> Unit,
     onOpenNavigation: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        SettingsHeader(title = "设置")
+        SettingsHeader(title = stringResource(R.string.settings_title))
         Column(
             // 卡片与页头之间留出呼吸空间，不要贴在一起
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SettingsMenuRow(
-                title = "供应商设置",
+                title = stringResource(R.string.settings_provider),
                 subtitle = if (state.settingsConfigured) {
-                    "${state.settings?.model.orEmpty()} · 接口已配置"
+                    stringResource(
+                        R.string.settings_provider_configured,
+                        state.settings?.model.orEmpty(),
+                    )
                 } else {
-                    "未配置，填写接口地址、模型与密钥"
+                    stringResource(R.string.settings_provider_unconfigured)
                 },
                 onClick = onOpenProvider,
             )
             SettingsMenuRow(
-                title = "导航样式",
-                subtitle = state.navigationStyle.label(),
+                title = stringResource(R.string.settings_appearance),
+                subtitle = stringResource(state.appTheme.titleRes()),
+                onClick = onOpenAppearance,
+            )
+            SettingsMenuRow(
+                title = stringResource(R.string.settings_language),
+                subtitle = stringResource(state.appLanguage.titleRes()),
+                onClick = onOpenLanguage,
+            )
+            SettingsMenuRow(
+                title = stringResource(R.string.settings_navigation_style),
+                subtitle = stringResource(state.navigationStyle.titleRes()),
                 onClick = onOpenNavigation,
             )
         }
@@ -150,8 +188,9 @@ private fun SettingsMenuRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -201,17 +240,17 @@ private fun ProviderSettingsPage(
             .verticalScroll(rememberScrollState())
             .imePadding(),
     ) {
-        SettingsHeader(title = "供应商设置")
+        SettingsHeader(title = stringResource(R.string.settings_provider))
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text(
-                text = "配置只保存在本机，不随安装包分发",
+                text = stringResource(R.string.settings_credentials_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
                 value = baseUrl,
                 onValueChange = { baseUrl = it },
-                label = { Text("接口地址（baseUrl）") },
+                label = { Text(stringResource(R.string.settings_endpoint_label)) },
                 singleLine = true,
                 enabled = !state.isSavingSettings,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -219,7 +258,7 @@ private fun ProviderSettingsPage(
             OutlinedTextField(
                 value = model,
                 onValueChange = { model = it },
-                label = { Text("模型名") },
+                label = { Text(stringResource(R.string.settings_model_label)) },
                 singleLine = true,
                 enabled = !state.isSavingSettings,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -227,7 +266,7 @@ private fun ProviderSettingsPage(
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
-                label = { Text("API Key") },
+                label = { Text(stringResource(R.string.settings_api_key_label)) },
                 singleLine = true,
                 enabled = !state.isSavingSettings,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -238,7 +277,12 @@ private fun ProviderSettingsPage(
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
             ) {
-                Text(if (state.isSavingSettings) "正在保存" else "保存并开始")
+                Text(
+                    stringResource(
+                        if (state.isSavingSettings) R.string.settings_saving
+                        else R.string.settings_save,
+                    ),
+                )
             }
             state.error?.let { error ->
                 Row(
@@ -251,8 +295,58 @@ private fun ProviderSettingsPage(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onDismissError) { Text("知道了") }
+                    TextButton(onClick = onDismissError) {
+                        Text(stringResource(R.string.settings_acknowledge))
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** 外观：跟随系统 / 浅色 / 深色，选中即生效并保存。 */
+@Composable
+private fun AppearancePage(
+    theme: AppTheme,
+    onSelect: (AppTheme) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader(title = stringResource(R.string.settings_appearance))
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppTheme.entries.forEach { option ->
+                SettingsOptionRow(
+                    title = stringResource(option.titleRes()),
+                    description = stringResource(option.descRes()),
+                    selected = option == theme,
+                    onClick = { onSelect(option) },
+                )
+            }
+        }
+    }
+}
+
+/** 语言：跟随系统 / 中文 / English，选中后 Activity 重建并换文案。 */
+@Composable
+private fun LanguagePage(
+    language: AppLanguage,
+    onSelect: (AppLanguage) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader(title = stringResource(R.string.settings_language))
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppLanguage.entries.forEach { option ->
+                SettingsOptionRow(
+                    title = stringResource(option.titleRes()),
+                    description = stringResource(option.descRes()),
+                    selected = option == language,
+                    onClick = { onSelect(option) },
+                )
             }
         }
     }
@@ -265,14 +359,15 @@ private fun NavigationStylePage(
     onSelect: (NavigationStyle) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        SettingsHeader(title = "导航样式")
+        SettingsHeader(title = stringResource(R.string.settings_navigation_style))
         Column(
             modifier = Modifier.padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             NavigationStyle.entries.forEach { option ->
-                NavigationStyleRow(
-                    option = option,
+                SettingsOptionRow(
+                    title = stringResource(option.titleRes()),
+                    description = stringResource(option.descRes()),
                     selected = option == style,
                     onClick = { onSelect(option) },
                 )
@@ -282,19 +377,24 @@ private fun NavigationStylePage(
 }
 
 @Composable
-private fun NavigationStyleRow(
-    option: NavigationStyle,
+private fun SettingsOptionRow(
+    title: String,
+    description: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = CardBorderWidth,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -302,9 +402,9 @@ private fun NavigationStyleRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(text = option.label(), style = MaterialTheme.typography.titleMedium)
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = option.description(),
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -319,7 +419,7 @@ private fun NavigationStyleRow(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
-                        contentDescription = "已选中",
+                        contentDescription = stringResource(R.string.settings_selected),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(16.dp),
                     )
@@ -344,12 +444,42 @@ private fun SettingsHeader(title: String) {
     )
 }
 
-internal fun NavigationStyle.label(): String = when (this) {
-    NavigationStyle.SPRING -> "圆形指示器"
-    NavigationStyle.LIQUID -> "液体凸起"
+@StringRes
+internal fun AppTheme.titleRes(): Int = when (this) {
+    AppTheme.SYSTEM -> R.string.settings_theme_system
+    AppTheme.LIGHT -> R.string.settings_theme_light
+    AppTheme.DARK -> R.string.settings_theme_dark
 }
 
-private fun NavigationStyle.description(): String = when (this) {
-    NavigationStyle.SPRING -> "选中项由圆形高亮弹簧式移动，视觉更稳（默认）"
-    NavigationStyle.LIQUID -> "选中项由液体拉伸的凸起标记，更活泼"
+@StringRes
+private fun AppTheme.descRes(): Int = when (this) {
+    AppTheme.SYSTEM -> R.string.settings_theme_system_desc
+    AppTheme.LIGHT -> R.string.settings_theme_light_desc
+    AppTheme.DARK -> R.string.settings_theme_dark_desc
+}
+
+@StringRes
+internal fun AppLanguage.titleRes(): Int = when (this) {
+    AppLanguage.SYSTEM -> R.string.settings_language_system
+    AppLanguage.CHINESE -> R.string.settings_language_chinese
+    AppLanguage.ENGLISH -> R.string.settings_language_english
+}
+
+@StringRes
+private fun AppLanguage.descRes(): Int = when (this) {
+    AppLanguage.SYSTEM -> R.string.settings_language_system_desc
+    AppLanguage.CHINESE -> R.string.settings_language_chinese_desc
+    AppLanguage.ENGLISH -> R.string.settings_language_english_desc
+}
+
+@StringRes
+internal fun NavigationStyle.titleRes(): Int = when (this) {
+    NavigationStyle.SPRING -> R.string.settings_nav_spring
+    NavigationStyle.LIQUID -> R.string.settings_nav_liquid
+}
+
+@StringRes
+private fun NavigationStyle.descRes(): Int = when (this) {
+    NavigationStyle.SPRING -> R.string.settings_nav_spring_desc
+    NavigationStyle.LIQUID -> R.string.settings_nav_liquid_desc
 }

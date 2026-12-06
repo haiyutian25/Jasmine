@@ -10,6 +10,7 @@ import com.jasmine.core.common.ApplicationScope
 import com.jasmine.core.common.safeCall
 import com.jasmine.core.logger.Logger
 import com.jasmine.data.local.LocalErrorMapper
+import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.NavigationStyle
 import com.jasmine.domain.repository.UiPreferencesRepository
 import kotlinx.coroutines.CancellationException
@@ -42,7 +43,18 @@ class UiPreferencesRepositoryImpl @Inject constructor(
         .map { preferences -> preferences[NAVIGATION_STYLE].toNavigationStyle() }
         .stateIn(scope, SharingStarted.Eagerly, NavigationStyle.SPRING)
 
+    private val themeState: StateFlow<AppTheme> = dataStore.data
+        .catch { cause ->
+            if (cause is CancellationException) throw cause
+            logger.error("UI preferences unavailable (${cause.javaClass.simpleName})", cause)
+            emit(emptyPreferences())
+        }
+        .map { preferences -> preferences[APP_THEME].toAppTheme() }
+        .stateIn(scope, SharingStarted.Eagerly, AppTheme.SYSTEM)
+
     override val navigationStyle: StateFlow<NavigationStyle> = state
+
+    override val appTheme: StateFlow<AppTheme> = themeState
 
     override suspend fun saveNavigationStyle(style: NavigationStyle): AppResult<Unit> =
         safeCall(localErrorMapper::map) {
@@ -52,8 +64,17 @@ class UiPreferencesRepositoryImpl @Inject constructor(
             return@safeCall Unit
         }
 
+    override suspend fun saveAppTheme(theme: AppTheme): AppResult<Unit> =
+        safeCall(localErrorMapper::map) {
+            dataStore.edit { preferences ->
+                preferences[APP_THEME] = theme.name
+            }
+            return@safeCall Unit
+        }
+
     private companion object {
         val NAVIGATION_STYLE = stringPreferencesKey("ui.navigationStyle")
+        val APP_THEME = stringPreferencesKey("ui.appTheme")
     }
 }
 
@@ -61,3 +82,8 @@ class UiPreferencesRepositoryImpl @Inject constructor(
 private fun String?.toNavigationStyle(): NavigationStyle =
     NavigationStyle.entries.firstOrNull { it.name.equals(this, ignoreCase = true) }
         ?: NavigationStyle.SPRING
+
+/** 存储值的大小写不做要求；无法识别时退回跟随系统。 */
+private fun String?.toAppTheme(): AppTheme =
+    AppTheme.entries.firstOrNull { it.name.equals(this, ignoreCase = true) }
+        ?: AppTheme.SYSTEM

@@ -1,6 +1,6 @@
 :app:src/main/kotlin/com/lhzkml/Jasmineai/AppModule.kt: object AppModule
 :app:src/main/kotlin/com/lhzkml/Jasmineai/JasmineApplication.kt: class JasmineApplication : Application(), Configuration.Provider
-:app:src/main/kotlin/com/lhzkml/Jasmineai/MainActivity.kt: class MainActivity : ComponentActivity()
+:app:src/main/kotlin/com/lhzkml/Jasmineai/MainActivity.kt: class MainActivity : AppCompatActivity()
 :core:common:src/main/kotlin/com/jasmine/core/common/AppResult.kt: sealed interface AppResult<out T>
 :core:common:src/main/kotlin/com/jasmine/core/common/AppResult.kt: enum class NetworkKind(val transient: Boolean)
 :core:common:src/main/kotlin/com/jasmine/core/common/AppResult.kt: enum class AuthReason
@@ -80,6 +80,7 @@
 :data:src/main/kotlin/com/jasmine/data/remote/RemoteErrorMapper.kt: class HttpStatusException(val statusCode: Int, val businessCode: String? = null) : IOException("HTTP $statusCode")
 :data:src/main/kotlin/com/jasmine/data/remote/RemoteErrorMapper.kt: class RemoteErrorMapper @Inject constructor( private val logger: Logger, )
 :data:src/main/kotlin/com/jasmine/data/repository/AccountCleanup.kt: class AccountCleanup @Inject constructor( private val workManager: WorkManager, private val itemDao: ItemDao, private val outboxDao: OutboxDao, private val localErrorMapper: LocalErrorMapper, )
+:data:src/main/kotlin/com/jasmine/data/repository/AppLanguageRepositoryImpl.kt: class AppLanguageRepositoryImpl @Inject constructor() : AppLanguageRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ChatRepositoryImpl.kt: class ChatRepositoryImpl @Inject constructor( private val chatApi: ChatApi, private val chatSettings: ChatSettingsRepository, ) : ChatRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ChatSettingsRepositoryImpl.kt: class ChatSettingsRepositoryImpl @Inject constructor( private val dataStore: DataStore<Preferences>, @ApplicationScope scope: CoroutineScope, private val localErrorMapper: LocalErrorMapper, private val logger: Logger, ) : ChatSettingsRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ItemRepositoryImpl.kt: class ItemRepositoryImpl @Inject constructor( private val itemApi: ItemApi, private val itemDao: ItemDao, private val outboxDao: OutboxDao, private val sessionRepository: SessionRepository, private val localErrorMapper: LocalErrorMapper, ) : ItemRepository
@@ -87,12 +88,15 @@
 :data:src/main/kotlin/com/jasmine/data/repository/UiPreferencesRepositoryImpl.kt: class UiPreferencesRepositoryImpl @Inject constructor( private val dataStore: DataStore<Preferences>, @ApplicationScope scope: CoroutineScope, private val localErrorMapper: LocalErrorMapper, private val logger: Logger, ) : UiPreferencesRepository
 :data:src/main/kotlin/com/jasmine/data/repository/WorkManagerSyncScheduler.kt: class WorkManagerSyncScheduler @Inject constructor( private val workManager: WorkManager, private val sessionRepository: SessionRepository, private val localErrorMapper: LocalErrorMapper, ) : SyncScheduler
 :data:src/main/kotlin/com/jasmine/data/worker/SyncFavoritesWorker.kt: class SyncFavoritesWorker @AssistedInject constructor( @Assisted context: Context, @Assisted parameters: WorkerParameters, private val syncPendingItems: SyncPendingItemsUseCase, private val sessionRepository: SessionRepository, private val logger: Logger, ) : CoroutineWorker(context, parameters)
+:domain:src/main/kotlin/com/jasmine/domain/model/AppLanguage.kt: enum class AppLanguage(val languageTag: String)
+:domain:src/main/kotlin/com/jasmine/domain/model/AppTheme.kt: enum class AppTheme
 :domain:src/main/kotlin/com/jasmine/domain/model/ChatMessage.kt: enum class ChatRole
 :domain:src/main/kotlin/com/jasmine/domain/model/ChatMessage.kt: data class ChatMessage( val role: ChatRole, val content: String, )
 :domain:src/main/kotlin/com/jasmine/domain/model/ChatSettings.kt: data class ChatSettings( val baseUrl: String, val model: String, val apiKey: String, )
 :domain:src/main/kotlin/com/jasmine/domain/model/Item.kt: data class Item( val id: Long, val title: String, val body: String, val isFavorite: Boolean, )
 :domain:src/main/kotlin/com/jasmine/domain/model/NavigationStyle.kt: enum class NavigationStyle
 :domain:src/main/kotlin/com/jasmine/domain/model/SessionState.kt: sealed interface SessionState
+:domain:src/main/kotlin/com/jasmine/domain/repository/AppLanguageRepository.kt: interface AppLanguageRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/ChatRepository.kt: interface ChatRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/ChatSettingsRepository.kt: interface ChatSettingsRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/ItemRepository.kt: interface ItemRepository

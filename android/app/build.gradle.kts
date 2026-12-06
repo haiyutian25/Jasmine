@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":core:workmanager"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.work.runtime.ktx)
