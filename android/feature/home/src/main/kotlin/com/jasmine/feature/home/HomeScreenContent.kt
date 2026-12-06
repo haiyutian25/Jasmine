@@ -1,8 +1,5 @@
 package com.jasmine.feature.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,12 +35,13 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,7 +60,52 @@ import com.jasmine.core.designsystem.floating.FloatingActionBadge
 import com.jasmine.core.designsystem.floating.FloatingActionItem
 import com.jasmine.core.designsystem.floating.FloatingTopBar
 import com.jasmine.core.designsystem.floating.FloatingTopBarStyle
+import com.jasmine.core.designsystem.floating.nav.FloatingNav
+import com.jasmine.core.designsystem.floating.nav.FloatingNavAction
+import com.jasmine.core.designsystem.floating.nav.FloatingNavBarStyle
+import com.jasmine.core.designsystem.floating.nav.FloatingNavState
+import com.jasmine.core.designsystem.floating.nav.FloatingNavStyle
+import com.jasmine.core.designsystem.floating.nav.NavIcon
+import com.jasmine.core.designsystem.floating.nav.NavIcons
 import com.jasmine.core.ui.asString
+import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.model.NavigationStyle
+import kotlinx.coroutines.delay
+
+/**
+ * 底部导航的入口。两个空白页是占位，等对应功能落地后替换名称与内容。
+ */
+internal enum class HomeTab(val label: String) {
+    CHAT("对话"),
+    PAGE_TWO("页面 2"),
+    PAGE_THREE("页面 3"),
+}
+
+/** 每个入口的图标，取自移植过来的描边图标集。 */
+private val HomeTab.icon: NavIcon
+    get() = when (this) {
+        HomeTab.CHAT -> NavIcons.Home
+        HomeTab.PAGE_TWO -> NavIcons.Orders
+        HomeTab.PAGE_THREE -> NavIcons.Profile
+    }
+
+/** 领域层的样式枚举映射到设计系统。 */
+private fun NavigationStyle.toBarStyle(): FloatingNavBarStyle =
+    when (this) {
+        NavigationStyle.SPRING -> FloatingNavBarStyle.SPRING
+        NavigationStyle.LIQUID -> FloatingNavBarStyle.LIQUID
+    }
+
+/** 展开后无操作自动收起的时长。 */
+private const val AUTO_FOLD_MILLIS = 5_000L
+
+/** 顶部悬浮按钮的统一外观：浅色面板 + 轻阴影，聊天页与设置页共用。 */
+@Composable
+internal fun surfaceFloatingStyle(): FloatingTopBarStyle = FloatingTopBarStyle(
+    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    elevation = 6.dp,
+)
 
 @Composable
 internal fun HomeScreenContent(
@@ -72,12 +114,105 @@ internal fun HomeScreenContent(
     onSaveSettings: (baseUrl: String, model: String, apiKey: String) -> Unit,
     onOpenSettings: () -> Unit,
     onDismissSettings: () -> Unit,
+    onSelectNavigationStyle: (NavigationStyle) -> Unit,
+    onClearConversation: () -> Unit,
+    onDismissError: () -> Unit,
+    onRecoverBlockedActions: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    // 草稿提升到屏幕层：进设置页时聊天页离开组合，回来时输入内容还在。
+    var draft by rememberSaveable { mutableStateOf("") }
+    var selectedTab by rememberSaveable { mutableIntStateOf(HomeTab.CHAT.ordinal) }
+    var navState by remember { mutableStateOf(FloatingNavState()) }
+    var navInteractions by remember { mutableIntStateOf(0) }
+
+    // 导航条展开后 5 秒无操作自动收起；条内每次触摸都会重启这个倒计时。
+    LaunchedEffect(navState.expanded, navInteractions) {
+        if (navState.expanded) {
+            delay(AUTO_FOLD_MILLIS)
+            navState = navState.fold()
+        }
+    }
+
+    if (state.isSettingsOpen) {
+        SettingsRoute(
+            state = state,
+            onBack = onDismissSettings,
+            onSaveSettings = onSaveSettings,
+            onSelectNavigationStyle = onSelectNavigationStyle,
+            onDismissError = onDismissError,
+        )
+        return
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when (HomeTab.entries.getOrElse(selectedTab) { HomeTab.CHAT }) {
+            HomeTab.CHAT -> ChatTab(
+                state = state,
+                listState = listState,
+                draft = draft,
+                onDraftChange = { draft = it },
+                onSend = onSend,
+                onOpenSettings = onOpenSettings,
+                onClearConversation = onClearConversation,
+                onDismissError = onDismissError,
+                onRecoverBlockedActions = onRecoverBlockedActions,
+            )
+
+            HomeTab.PAGE_TWO -> HomePlaceholderPage(title = "页面 2")
+            HomeTab.PAGE_THREE -> HomePlaceholderPage(title = "页面 3")
+        }
+
+        // 底部悬浮导航：独立浮层，压在所有页面之上，自己只管绘制与手势上报。
+        FloatingNav(
+            tabs = HomeTab.entries,
+            selectedIndex = selectedTab,
+            label = { tab -> tab.label },
+            icon = { tab -> tab.icon },
+            state = navState,
+            style = FloatingNavStyle(barStyle = state.navigationStyle.toBarStyle()),
+            onSelect = { index -> selectedTab = index },
+            onAction = { action ->
+                when (action) {
+                    is FloatingNavAction.MetricsChanged ->
+                        navState = navState.copy(metrics = action.metrics)
+
+                    is FloatingNavAction.Dragged ->
+                        navState = navState.dragged(action.dxPx, action.dyPx)
+
+                    is FloatingNavAction.Released -> navState =
+                        if (navState.isTap(action.moved, action.travelledPx)) {
+                            navState.open()
+                        } else {
+                            navState.released(action.moved)
+                        }
+
+                    FloatingNavAction.FoldBack -> navState = navState.fold()
+
+                    FloatingNavAction.Interaction -> navInteractions += 1
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/**
+ * 聊天的全部界面：顶部悬浮栏、记录、输入框、设置面板与错误条。
+ */
+@Composable
+private fun ChatTab(
+    state: HomeUiState,
+    listState: LazyListState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     onClearConversation: () -> Unit,
     onDismissError: () -> Unit,
     onRecoverBlockedActions: () -> Unit,
 ) {
     val context = LocalContext.current
-    val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -87,16 +222,14 @@ internal fun HomeScreenContent(
             ChatContent(
                 state = state,
                 listState = listState,
+                draft = draft,
+                onDraftChange = onDraftChange,
                 onSend = onSend,
                 onOpenSettings = onOpenSettings,
                 modifier = Modifier.weight(1f),
             )
         }
-        val floatingStyle = FloatingTopBarStyle(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            elevation = 6.dp,
-        )
+        val floatingStyle = surfaceFloatingStyle()
 
         // 两个独立实例：左侧新建、右侧设置。单操作项渲染为圆形悬浮按钮。
         FloatingTopBar(
@@ -126,14 +259,6 @@ internal fun HomeScreenContent(
             style = floatingStyle,
         )
 
-        if (state.isSettingsDialogVisible) {
-            SettingsOverlay(
-                state = state,
-                onSave = onSaveSettings,
-                onDismiss = onDismissSettings,
-            )
-        }
-
         state.error?.let { error ->
             ErrorBanner(
                 message = error.toHomeUiText().asString(context),
@@ -144,6 +269,24 @@ internal fun HomeScreenContent(
     }
 }
 
+/** 占位页：等对应功能落地后替换内容。 */
+@Composable
+private fun HomePlaceholderPage(title: String) {
+    Column(
+        modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = title, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text = "空白页面，等待填入内容",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
 /** 顶部悬浮栏占用的高度：topMargin 6dp + containerHeight 44dp，再留 6dp 呼吸空间。 */
 private val ChatTopBand = 56.dp
 
@@ -151,6 +294,8 @@ private val ChatTopBand = 56.dp
 private fun ChatContent(
     state: HomeUiState,
     listState: LazyListState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -198,7 +343,7 @@ private fun ChatContent(
                 }
             }
 
-            Composer(state = state, onSend = onSend)
+            Composer(state = state, draft = draft, onDraftChange = onDraftChange, onSend = onSend)
         }
     }
 }
@@ -268,10 +413,11 @@ private fun MessageRow(message: HomeMessageUi) {
 @Composable
 private fun Composer(
     state: HomeUiState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var draft by rememberSaveable { mutableStateOf("") }
 
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -284,7 +430,7 @@ private fun Composer(
         ) {
             BasicTextField(
                 value = draft,
-                onValueChange = { draft = it },
+                onValueChange = onDraftChange,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
@@ -307,9 +453,8 @@ private fun Composer(
             )
             FilledIconButton(
                 onClick = {
-                    val text = draft
-                    draft = ""
-                    onSend(text)
+                    onDraftChange("")
+                    onSend(draft)
                 },
                 enabled = draft.isNotBlank() && !state.isSending,
                 shape = CircleShape,
@@ -333,111 +478,6 @@ private fun Composer(
     }
 }
 
-@Composable
-private fun SettingsOverlay(
-    state: HomeUiState,
-    onSave: (baseUrl: String, model: String, apiKey: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 16.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-        ) {
-            SettingsPanel(state = state, onSave = onSave, onDismiss = onDismiss)
-        }
-        state.error?.let { error ->
-            Text(
-                text = error.toHomeUiText().asString(context),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsPanel(
-    state: HomeUiState,
-    onSave: (baseUrl: String, model: String, apiKey: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var baseUrl by rememberSaveable { mutableStateOf("") }
-    var model by rememberSaveable { mutableStateOf("") }
-    var apiKey by rememberSaveable { mutableStateOf("") }
-
-    Column(Modifier.padding(24.dp)) {
-        Text("连接模型", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "配置只保存在本机，不随安装包分发",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
-        )
-        OutlinedTextField(
-            value = baseUrl,
-            onValueChange = { baseUrl = it },
-            label = { Text("接口地址（baseUrl）") },
-            singleLine = true,
-            enabled = !state.isSavingSettings,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = model,
-            onValueChange = { model = it },
-            label = { Text("模型名") },
-            singleLine = true,
-            enabled = !state.isSavingSettings,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it },
-            label = { Text("API Key") },
-            singleLine = true,
-            enabled = !state.isSavingSettings,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onDismiss, enabled = !state.isSavingSettings) {
-                Text("取消")
-            }
-            TextButton(
-                onClick = { onSave(baseUrl, model, apiKey) },
-                enabled = !state.isSavingSettings &&
-                    baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank(),
-                modifier = Modifier.padding(start = 4.dp),
-            ) {
-                Text(if (state.isSavingSettings) "正在保存" else "保存并开始")
-            }
-        }
-    }
-}
 
 @Composable
 private fun RecoveryBanner(onRecover: () -> Unit) {
@@ -492,7 +532,11 @@ private fun HomeContentPreview() {
     JasmineTheme {
         HomeScreenContent(
             state = HomeUiState(
-                settingsConfigured = true,
+                settings = ChatSettings(
+                    baseUrl = "https://api.openai.com/v1",
+                    model = "gpt-4o-mini",
+                    apiKey = "sk-preview",
+                ),
                 messages = listOf(
                     HomeMessageUi(HomeMessageRole.USER, "介绍一下你自己"),
                     HomeMessageUi(HomeMessageRole.ASSISTANT, "我是茉莉，一个简洁的助手。"),
@@ -502,6 +546,7 @@ private fun HomeContentPreview() {
             onSaveSettings = { _, _, _ -> },
             onOpenSettings = {},
             onDismissSettings = {},
+            onSelectNavigationStyle = {},
             onClearConversation = {},
             onDismissError = {},
             onRecoverBlockedActions = {},

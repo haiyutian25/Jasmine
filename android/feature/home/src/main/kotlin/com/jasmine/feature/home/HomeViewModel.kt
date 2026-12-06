@@ -11,8 +11,10 @@ import com.jasmine.core.ui.PendingEffect
 import com.jasmine.core.ui.decideEffectEnqueue
 import com.jasmine.domain.model.ChatMessage
 import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.model.NavigationStyle
 import com.jasmine.domain.repository.ChatRepository
 import com.jasmine.domain.repository.ChatSettingsRepository
+import com.jasmine.domain.repository.UiPreferencesRepository
 import com.jasmine.domain.usecase.SendMessageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
@@ -29,6 +31,7 @@ import javax.inject.Inject
 internal class HomeViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val chatSettingsRepository: ChatSettingsRepository,
+    private val uiPreferencesRepository: UiPreferencesRepository,
     private val sendMessage: SendMessageUseCase,
     private val logger: Logger,
 ) : ViewModel() {
@@ -43,7 +46,12 @@ internal class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             chatSettingsRepository.settings.collect { settings ->
-                dispatch(HomeMutation.SettingsLoaded(settings?.isConfigured == true))
+                dispatch(HomeMutation.SettingsLoaded(settings))
+            }
+        }
+        viewModelScope.launch {
+            uiPreferencesRepository.navigationStyle.collect { style ->
+                dispatch(HomeMutation.NavigationStyleLoaded(style))
             }
         }
         viewModelScope.launch {
@@ -60,6 +68,7 @@ internal class HomeViewModel @Inject constructor(
             is HomeUiEvent.SaveSettings -> saveSettings(event)
             HomeUiEvent.OpenSettings -> dispatch(HomeMutation.SettingsOpened)
             HomeUiEvent.DismissSettings -> dispatch(HomeMutation.SettingsDismissed)
+            is HomeUiEvent.SetNavigationStyle -> saveNavigationStyle(event.style)
             HomeUiEvent.ClearConversation -> clearConversation()
             HomeUiEvent.DismissError -> dispatch(HomeMutation.ErrorCleared)
             HomeUiEvent.RecoverBlockedActions -> dispatch(HomeMutation.BlockedActionsRecovered)
@@ -67,6 +76,22 @@ internal class HomeViewModel @Inject constructor(
                 "Effect handling failed: id=${event.id}, kind=${event.failure}",
             )
             is HomeUiEvent.EffectConsumed -> dispatch(HomeMutation.EffectConsumed(event.id))
+        }
+    }
+
+    /**
+     * 样式由仓库的 Flow 回灌到 state，所以这里不本地改状态：写入成功后会自然刷新，
+     * 写入失败时界面保持旧样式并提示。
+     */
+    private fun saveNavigationStyle(style: NavigationStyle) {
+        viewModelScope.launch {
+            when (val result = uiPreferencesRepository.saveNavigationStyle(style)) {
+                is AppResult.Success -> Unit
+                is AppResult.Failure -> enqueueEffect(
+                    key = "home.navigationStyle.failure",
+                    effect = HomeUiEffect.ShowMessage(result.error.toHomeUiText()),
+                )
+            }
         }
     }
 

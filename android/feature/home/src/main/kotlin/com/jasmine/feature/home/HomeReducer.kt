@@ -7,13 +7,14 @@ internal object HomeReducer {
     fun reduce(state: HomeUiState, mutation: HomeMutation): HomeUiState = when (mutation) {
         is HomeMutation.MessagesLoaded -> state.copy(messages = mutation.messages)
         is HomeMutation.SettingsLoaded -> state.copy(
-            settingsConfigured = mutation.configured,
-            // 只在配置成功后关闭面板；未配置时不自动弹出，由用户点设置进入
-            isSettingsDialogVisible = if (mutation.configured) false else state.isSettingsDialogVisible,
-            error = if (mutation.configured) null else state.error,
+            settings = mutation.settings,
+            // 配置成功后自动退出设置页；未配置时不自动弹出，由用户点设置进入
+            isSettingsOpen = if (mutation.settings?.isConfigured == true) false else state.isSettingsOpen,
+            error = if (mutation.settings?.isConfigured == true) null else state.error,
         )
-        HomeMutation.SettingsOpened -> state.copy(isSettingsDialogVisible = true)
-        HomeMutation.SettingsDismissed -> state.copy(isSettingsDialogVisible = false)
+        is HomeMutation.NavigationStyleLoaded -> state.copy(navigationStyle = mutation.style)
+        HomeMutation.SettingsOpened -> state.copy(isSettingsOpen = true)
+        HomeMutation.SettingsDismissed -> state.copy(isSettingsOpen = false)
         HomeMutation.SettingsSaveStarted -> state.copy(isSavingSettings = true, error = null)
         HomeMutation.SettingsSaveFinished -> state.copy(isSavingSettings = false)
         is HomeMutation.SettingsSaveFailed -> state.copy(

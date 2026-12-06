@@ -4,6 +4,8 @@ import com.jasmine.core.common.AppError
 import com.jasmine.core.common.NetworkKind
 import com.jasmine.core.ui.EffectKind
 import com.jasmine.core.ui.PendingEffect
+import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.model.NavigationStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,26 +34,40 @@ class HomeReducerTest {
     }
 
     @Test
-    fun settingsLoadedDoesNotAutoOpenPanelButClosesItWhenReady() {
-        val missing = HomeReducer.reduce(HomeUiState(), HomeMutation.SettingsLoaded(false))
+    fun settingsLoadedDoesNotAutoOpenPageButClosesItWhenReady() {
+        val missing = HomeReducer.reduce(HomeUiState(), HomeMutation.SettingsLoaded(null))
         assertFalse(missing.settingsConfigured)
-        assertFalse(missing.isSettingsDialogVisible)
+        assertFalse(missing.isSettingsOpen)
 
         val opened = HomeReducer.reduce(missing, HomeMutation.SettingsOpened)
-        assertTrue(opened.isSettingsDialogVisible)
+        assertTrue(opened.isSettingsOpen)
 
-        val ready = HomeReducer.reduce(opened, HomeMutation.SettingsLoaded(true))
+        val ready = HomeReducer.reduce(
+            opened,
+            HomeMutation.SettingsLoaded(ChatSettings("https://example.com", "model", "key")),
+        )
         assertTrue(ready.settingsConfigured)
-        assertFalse(ready.isSettingsDialogVisible)
+        assertFalse(ready.isSettingsOpen)
+        // 设置页要能回填表单
+        assertEquals("https://example.com", ready.settings?.baseUrl)
     }
 
     @Test
-    fun settingsPanelVisibilityFollowsUserIntent() {
-        val dismissed = HomeReducer.reduce(HomeUiState(isSettingsDialogVisible = true), HomeMutation.SettingsDismissed)
-        assertFalse(dismissed.isSettingsDialogVisible)
+    fun settingsPageVisibilityFollowsUserIntent() {
+        val dismissed = HomeReducer.reduce(HomeUiState(isSettingsOpen = true), HomeMutation.SettingsDismissed)
+        assertFalse(dismissed.isSettingsOpen)
 
         val reopened = HomeReducer.reduce(dismissed, HomeMutation.SettingsOpened)
-        assertTrue(reopened.isSettingsDialogVisible)
+        assertTrue(reopened.isSettingsOpen)
+    }
+
+    @Test
+    fun navigationStyleIsTakenFromTheRepository() {
+        val spring = HomeReducer.reduce(HomeUiState(), HomeMutation.NavigationStyleLoaded(NavigationStyle.SPRING))
+        assertEquals(NavigationStyle.SPRING, spring.navigationStyle)
+
+        val liquid = HomeReducer.reduce(spring, HomeMutation.NavigationStyleLoaded(NavigationStyle.LIQUID))
+        assertEquals(NavigationStyle.LIQUID, liquid.navigationStyle)
     }
 
     @Test

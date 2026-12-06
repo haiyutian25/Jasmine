@@ -8,7 +8,9 @@ import com.jasmine.core.testing.MainDispatcherRule
 import com.jasmine.core.ui.EffectKind
 import com.jasmine.domain.fake.FakeChatRepository
 import com.jasmine.domain.fake.FakeChatSettingsRepository
+import com.jasmine.domain.fake.FakeUiPreferencesRepository
 import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.model.NavigationStyle
 import com.jasmine.domain.usecase.SendMessageUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -100,7 +102,8 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.uiState.value.settingsConfigured)
-        assertFalse(viewModel.uiState.value.isSettingsDialogVisible)
+        assertFalse(viewModel.uiState.value.isSettingsOpen)
+        assertEquals(NavigationStyle.SPRING, viewModel.uiState.value.navigationStyle)
     }
 
     @Test
@@ -118,7 +121,7 @@ class HomeViewModelTest {
         )
         assertTrue(viewModel.uiState.value.settingsConfigured)
         assertFalse(viewModel.uiState.value.isSavingSettings)
-        assertFalse(viewModel.uiState.value.isSettingsDialogVisible)
+        assertFalse(viewModel.uiState.value.isSettingsOpen)
     }
 
     @Test
@@ -135,11 +138,25 @@ class HomeViewModelTest {
         assertTrue(viewModel.uiState.value.pendingEffects.isNotEmpty())
     }
 
+    @Test
+    fun navigationStyleIsSavedAndExposed() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        val viewModel = environment.viewModel()
+        advanceUntilIdle()
+
+        viewModel.onEvent(HomeUiEvent.SetNavigationStyle(NavigationStyle.LIQUID))
+        advanceUntilIdle()
+
+        assertEquals(NavigationStyle.LIQUID, environment.uiPreferences.saved.single())
+        assertEquals(NavigationStyle.LIQUID, viewModel.uiState.value.navigationStyle)
+    }
+
     private class Environment(configured: Boolean = true) {
         val chat = FakeChatRepository()
         val settings = FakeChatSettingsRepository(
             if (configured) ChatSettings("https://example.com", "model", "key") else null,
         )
+        val uiPreferences = FakeUiPreferencesRepository()
         val logger = object : Logger {
             override fun warn(message: String) = Unit
             override fun error(message: String, throwable: Throwable?) = Unit
@@ -148,6 +165,7 @@ class HomeViewModelTest {
         fun viewModel() = HomeViewModel(
             chat,
             settings,
+            uiPreferences,
             SendMessageUseCase(chat),
             logger,
         )

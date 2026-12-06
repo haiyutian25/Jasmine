@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.jasmine.core.common.AppError
 import com.jasmine.core.designsystem.JasmineTheme
+import com.jasmine.domain.model.ChatSettings
+import com.jasmine.domain.model.NavigationStyle
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,10 +28,18 @@ class HomeScreenContentTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private fun configured() = ChatSettings(
+        baseUrl = "https://example.com/v1",
+        model = "model-x",
+        apiKey = "key-x",
+    )
+
     private fun setContent(
         state: HomeUiState,
         onRecover: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
+        onSelectStyle: (NavigationStyle) -> Unit = {},
+        onDismissSettings: () -> Unit = {},
     ) {
         composeRule.setContent {
             JasmineTheme {
@@ -37,7 +48,8 @@ class HomeScreenContentTest {
                     onSend = {},
                     onSaveSettings = { _, _, _ -> },
                     onOpenSettings = onOpenSettings,
-                    onDismissSettings = {},
+                    onDismissSettings = onDismissSettings,
+                    onSelectNavigationStyle = onSelectStyle,
                     onClearConversation = {},
                     onDismissError = {},
                     onRecoverBlockedActions = onRecover,
@@ -48,21 +60,56 @@ class HomeScreenContentTest {
 
     @Test
     fun floatingTopBarExposesIndependentActions() {
-        setContent(HomeUiState(settingsConfigured = true))
+        setContent(HomeUiState(settings = configured()))
         composeRule.onNodeWithContentDescription("新对话").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()
     }
 
     @Test
-    fun unconfiguredStateShowsSettingsPanel() {
-        setContent(HomeUiState(settingsConfigured = false, isSettingsDialogVisible = true))
-        composeRule.onNodeWithText("连接模型").assertIsDisplayed()
+    fun settingsMenuLeadsToProviderSubpage() {
+        setContent(HomeUiState(isSettingsOpen = true))
+        composeRule.onNodeWithText("供应商设置").assertIsDisplayed()
+        composeRule.onNodeWithText("导航样式").assertIsDisplayed()
+
+        composeRule.onNodeWithText("供应商设置").performClick()
+        composeRule.onNodeWithText("接口地址（baseUrl）").assertIsDisplayed()
         composeRule.onNodeWithText("保存并开始").assertIsDisplayed()
     }
 
     @Test
+    fun floatingBackButtonReturnsToMenuThenClosesSettings() {
+        var closed = false
+        setContent(
+            HomeUiState(isSettingsOpen = true),
+            onDismissSettings = { closed = true },
+        )
+
+        composeRule.onNodeWithContentDescription("返回").assertIsDisplayed()
+        composeRule.onNodeWithText("导航样式").performClick()
+
+        // 子页面：返回回到菜单
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.onNodeWithText("供应商设置").assertIsDisplayed()
+
+        // 菜单：返回到聊天
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        assertTrue(closed)
+    }
+
+    @Test
+    fun navigationStyleSubpageSwitchesStyle() {
+        var selected: NavigationStyle? = null
+        setContent(HomeUiState(isSettingsOpen = true), onSelectStyle = { selected = it })
+
+        composeRule.onNodeWithText("导航样式").performClick()
+        composeRule.onNodeWithText("液体凸起").performClick()
+
+        assertEquals(NavigationStyle.LIQUID, selected)
+    }
+
+    @Test
     fun emptyConversationShowsBrandedHint() {
-        setContent(HomeUiState(settingsConfigured = true))
+        setContent(HomeUiState(settings = configured()))
         composeRule.onNodeWithText("开始和茉莉聊天").assertIsDisplayed()
         composeRule.onNodeWithText("给茉莉发消息").assertIsDisplayed()
     }
@@ -71,7 +118,7 @@ class HomeScreenContentTest {
     fun conversationRendersUserAndAssistantMessages() {
         setContent(
             HomeUiState(
-                settingsConfigured = true,
+                settings = configured(),
                 messages = listOf(
                     HomeMessageUi(HomeMessageRole.USER, "你好"),
                     HomeMessageUi(HomeMessageRole.ASSISTANT, "我是茉莉"),
@@ -86,7 +133,7 @@ class HomeScreenContentTest {
     fun settingsActionCanBeOpenedAndErrorIsVisible() {
         var opened = false
         setContent(
-            HomeUiState(settingsConfigured = true, error = AppError.Unknown),
+            HomeUiState(settings = configured(), error = AppError.Unknown),
             onOpenSettings = { opened = true },
         )
         composeRule.onNodeWithContentDescription("设置").performClick()
@@ -98,7 +145,7 @@ class HomeScreenContentTest {
     fun effectRecoveryStateIsVisibleAndActionable() {
         var recovered = false
         setContent(
-            HomeUiState(settingsConfigured = true, effectRecoveryRequired = true),
+            HomeUiState(settings = configured(), effectRecoveryRequired = true),
             onRecover = { recovered = true },
         )
         composeRule.onNodeWithText("动作队列需要恢复", substring = true).assertIsDisplayed()
