@@ -4,6 +4,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_provider">Model provider</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_color_mode">Color mode</string>
     <string name="settings_language">Language</string>
     <string name="settings_navigation_style">Navigation style</string>
     <string name="settings_provider_configured">%1$s · connected</string>
@@ -20,9 +21,6 @@
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_theme_system_desc">Match the device setting (default)</string>
-    <string name="settings_theme_light_desc">Always use the light page</string>
-    <string name="settings_theme_dark_desc">Always use the dark page</string>
     <string name="settings_language_system">Follow system</string>
     <string name="settings_language_chinese">中文</string>
     <string name="settings_language_english">English</string>

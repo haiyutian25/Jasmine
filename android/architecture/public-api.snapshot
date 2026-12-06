@@ -16,6 +16,9 @@
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/Components.kt: fun LoadingContent(modifier: Modifier = Modifier)
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/Components.kt: fun MessageContent( title: String, message: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null, )
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/JasmineTheme.kt: fun JasmineTheme( darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit, )
+:core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/ThemeReveal.kt: fun interface ThemeReveal
+:core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/ThemeReveal.kt: val LocalThemeReveal
+:core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/ThemeReveal.kt: fun ThemeRevealHost( modifier: Modifier = Modifier, content: @Composable () -> Unit, )
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/floating/FloatingActionItem.kt: data class FloatingActionItem( val id: String, val onClick: () -> Unit, val contentDescription: String? = null, val icon: ImageVector? = null, val customContent: (@Composable BoxScope.() -> Unit)? = null, val enabled: Boolean = true, val badge: FloatingActionBadge? = null, /** 覆盖默认图标颜色；null 时使用样式中的 contentColor。 */ val tint: Color? = null, )
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/floating/FloatingActionItem.kt: data class FloatingActionBadge( val color: Color = Color(0xFFE5484D), val text: String? = null, )
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/floating/FloatingTopBar.kt: fun FloatingTopBar( items: List<FloatingActionItem>, modifier: Modifier = Modifier, style: FloatingTopBarStyle = FloatingTopBarStyle(), state: FloatingTopBarState = rememberFloatingTopBarState(), content: (@Composable RowScope.() -> Unit)? = null, )

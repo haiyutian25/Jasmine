@@ -11,42 +11,48 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
-// 参考 ChatGPT Android 的中性配色：浅色页面、灰底气泡、黑色操作元素。
+/*
+ * 两套色彩来自《圆形扩散明暗切换》原型：文字、卡片、描边、强调色各自成对，
+ * 浅色页面的底色仍用原来那抹淡蓝灰，不做替换。
+ */
+
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0D0D0D),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFF4F4F4),
-    onPrimaryContainer = Color(0xFF0D0D0D),
-    secondary = Color(0xFF5D5D5D),
-    onSecondary = Color.White,
-    // 页面底色沿用参考工程的浅蓝灰，卡片用白色浮在它上面
+    // 强调色：按钮、选中态、导航高亮
+    primary = Color(0xFF4F46E5),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFEEF0FF),
+    onPrimaryContainer = Color(0xFF14151A),
+    secondary = Color(0xFF7A7D8C),
+    onSecondary = Color(0xFFFFFFFF),
+    // 页面底色保持原样（原型里是 #F7F7FA，这里沿用工程既有的淡蓝灰）
     background = Color(0xFFF7F9FE),
-    onBackground = Color(0xFF0D0D0D),
+    onBackground = Color(0xFF14151A),
     surface = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0D0D0D),
-    surfaceVariant = Color(0xFFF4F4F4),
-    onSurfaceVariant = Color(0xFF6B6B6B),
-    // 浮层与卡片的细描边，同参考工程
-    outlineVariant = Color(0xFFE3E8F7),
+    onSurface = Color(0xFF14151A),
+    surfaceVariant = Color(0xFFF2F3F7),
+    // 次要文字
+    onSurfaceVariant = Color(0xFF7A7D8C),
+    // 卡片描边
+    outlineVariant = Color(0xFFE7E8EE),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFFFFF),
-    onPrimary = Color(0xFF0D0D0D),
-    primaryContainer = Color(0xFF2F2F2F),
-    onPrimaryContainer = Color(0xFFECECEC),
-    secondary = Color(0xFFB4B4B4),
-    onSecondary = Color(0xFF0D0D0D),
-    background = Color(0xFF17191D),
-    onBackground = Color(0xFFECECEC),
-    // 面板比页底略亮一档，卡片与悬浮按钮才不会像「洞」
-    surface = Color(0xFF1B1C20),
-    surfaceContainerLow = Color(0xFF1B1C20),
-    onSurface = Color(0xFFECECEC),
-    surfaceVariant = Color(0xFF2F2F2F),
-    onSurfaceVariant = Color(0xFFA9A9A9),
-    outlineVariant = Color(0xFF3D3D3F),
+    primary = Color(0xFFA5B4FC),
+    onPrimary = Color(0xFF0D0E14),
+    primaryContainer = Color(0xFF262938),
+    onPrimaryContainer = Color(0xFFECEDF5),
+    secondary = Color(0xFF8C90A6),
+    onSecondary = Color(0xFF0D0E14),
+    background = Color(0xFF0D0E14),
+    onBackground = Color(0xFFECEDF5),
+    // 卡片比页底亮一档，浮层与页面才分得开
+    surface = Color(0xFF171925),
+    surfaceContainerLow = Color(0xFF171925),
+    onSurface = Color(0xFFECEDF5),
+    surfaceVariant = Color(0xFF232635),
+    onSurfaceVariant = Color(0xFF8C90A6),
+    outlineVariant = Color(0xFF262938),
 )
 
 @Composable

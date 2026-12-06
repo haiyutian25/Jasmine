@@ -1,18 +1,25 @@
 package com.jasmine.feature.home
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.jasmine.core.common.AppError
 import com.jasmine.core.designsystem.JasmineTheme
+import com.jasmine.core.designsystem.LocalThemeReveal
+import com.jasmine.core.designsystem.ThemeReveal
 import com.jasmine.domain.model.AppLanguage
 import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,9 +82,10 @@ class HomeScreenContentTest {
     fun settingsMenuLeadsToProviderSubpage() {
         setContent(HomeUiState(isSettingsOpen = true))
         composeRule.onNodeWithText("供应商设置").assertIsDisplayed()
-        composeRule.onNodeWithText("导航样式").assertIsDisplayed()
+        // 颜色模式卡片占了菜单顶部，下面的行要滚一下才进视口
+        composeRule.onNodeWithText("导航样式").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText("供应商设置").performClick()
+        composeRule.onNodeWithText("供应商设置").performScrollTo().performClick()
         composeRule.onNodeWithText("接口地址（baseUrl）").assertIsDisplayed()
         composeRule.onNodeWithText("保存并开始").assertIsDisplayed()
     }
@@ -91,7 +99,7 @@ class HomeScreenContentTest {
         )
 
         composeRule.onNodeWithContentDescription("返回").assertIsDisplayed()
-        composeRule.onNodeWithText("导航样式").performClick()
+        composeRule.onNodeWithText("导航样式").performScrollTo().performClick()
 
         // 子页面：返回回到菜单
         composeRule.onNodeWithContentDescription("返回").performClick()
@@ -103,14 +111,95 @@ class HomeScreenContentTest {
     }
 
     @Test
-    fun appearanceSubpageSwitchesTheme() {
+    fun themeModeCardSitsOnMenuAndSelectsDirectly() {
         var selected: AppTheme? = null
         setContent(HomeUiState(isSettingsOpen = true), onSelectTheme = { selected = it })
 
-        composeRule.onNodeWithText("外观").performClick()
+        // 颜色模式不再进子页面：三张预览就在菜单顶部
+        composeRule.onNodeWithText("颜色模式").assertIsDisplayed()
+        composeRule.onNodeWithText("浅色").assertIsDisplayed()
         composeRule.onNodeWithText("深色").performClick()
 
         assertEquals(AppTheme.DARK, selected)
+    }
+
+    @Test
+    fun themeSwitchRunsThroughCircularReveal() {
+        var origin: Offset? = null
+        var toDark: Boolean? = null
+        var applied = false
+        composeRule.setContent {
+            JasmineTheme {
+                CompositionLocalProvider(
+                    LocalThemeReveal provides ThemeReveal { anchor, dark, applyTheme ->
+                        origin = anchor
+                        toDark = dark
+                        applied = true
+                        applyTheme()
+                    },
+                ) {
+                    HomeScreenContent(
+                        state = HomeUiState(isSettingsOpen = true),
+                        onSend = {},
+                        onSaveSettings = { _, _, _ -> },
+                        onOpenSettings = {},
+                        onDismissSettings = {},
+                        onSelectNavigationStyle = {},
+                        onSelectAppTheme = {},
+                        onSelectAppLanguage = {},
+                        onClearConversation = {},
+                        onDismissError = {},
+                        onRecoverBlockedActions = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("深色").performClick()
+
+        assertTrue(applied)
+        // 圆心取自这张预览在窗口里的中心，不是屏幕左上角
+        assertNotNull(origin)
+        assertTrue("reveal origin should be the tile centre", origin != Offset.Zero)
+        // 选深色是向外扩；选浅色要向内收
+        assertEquals(true, toDark)
+    }
+
+    @Test
+    fun sameLookSwitchSkipsTheReveal() {
+        // 系统是浅色、当前强制浅色：切到「跟随系统」看起来没变化，不该播扩散
+        var revealCalled = false
+        var selected: AppTheme? = null
+        composeRule.setContent {
+            JasmineTheme {
+                CompositionLocalProvider(
+                    LocalThemeReveal provides ThemeReveal { _, _, applyTheme ->
+                        revealCalled = true
+                        applyTheme()
+                    },
+                ) {
+                    HomeScreenContent(
+                        state = HomeUiState(appTheme = AppTheme.LIGHT, isSettingsOpen = true),
+                        onSend = {},
+                        onSaveSettings = { _, _, _ -> },
+                        onOpenSettings = {},
+                        onDismissSettings = {},
+                        onSelectNavigationStyle = {},
+                        onSelectAppTheme = { selected = it },
+                        onSelectAppLanguage = {},
+                        onClearConversation = {},
+                        onDismissError = {},
+                        onRecoverBlockedActions = {},
+                    )
+                }
+            }
+        }
+
+        // 菜单里「跟随系统」出现两次（颜色模式预览 + 语言副标题），取靠前的预览
+        composeRule.onAllNodesWithText("跟随系统")[0].performClick()
+
+        assertEquals(AppTheme.SYSTEM, selected)
+        assertTrue("same look should switch without a reveal", !revealCalled)
     }
 
     @Test
@@ -129,7 +218,7 @@ class HomeScreenContentTest {
         var selected: NavigationStyle? = null
         setContent(HomeUiState(isSettingsOpen = true), onSelectStyle = { selected = it })
 
-        composeRule.onNodeWithText("导航样式").performClick()
+        composeRule.onNodeWithText("导航样式").performScrollTo().performClick()
         composeRule.onNodeWithText("液体凸起").performClick()
 
         assertEquals(NavigationStyle.LIQUID, selected)
@@ -224,7 +313,10 @@ class HomeScreenContentEnglishLocaleTest {
         setContent(HomeUiState(isSettingsOpen = true))
 
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Color mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Light").assertIsDisplayed()
+        composeRule.onNodeWithText("Dark").assertIsDisplayed()
         composeRule.onNodeWithText("Model provider").assertIsDisplayed()
-        composeRule.onNodeWithText("Navigation style").assertIsDisplayed()
+        composeRule.onNodeWithText("Navigation style").performScrollTo().assertIsDisplayed()
     }
 }

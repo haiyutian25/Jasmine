@@ -4,6 +4,7 @@
     <string name="settings_title">设置</string>
     <string name="settings_provider">供应商设置</string>
     <string name="settings_appearance">外观</string>
+    <string name="settings_color_mode">颜色模式</string>
     <string name="settings_language">语言</string>
     <string name="settings_navigation_style">导航样式</string>
     <string name="settings_provider_configured">%1$s · 接口已配置</string>
@@ -20,9 +21,6 @@
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
-    <string name="settings_theme_system_desc">随系统设置自动切换（默认）</string>
-    <string name="settings_theme_light_desc">始终使用浅色页面</string>
-    <string name="settings_theme_dark_desc">始终使用深色页面</string>
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_chinese">中文</string>
     <string name="settings_language_english">English</string>

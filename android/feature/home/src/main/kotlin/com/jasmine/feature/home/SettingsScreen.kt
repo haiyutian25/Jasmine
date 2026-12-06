@@ -1,12 +1,18 @@
 package com.jasmine.feature.home
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -32,18 +38,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.jasmine.core.designsystem.LocalThemeReveal
 import com.jasmine.core.designsystem.floating.FloatingActionItem
 import com.jasmine.core.designsystem.floating.FloatingTopBar
 import com.jasmine.core.ui.asString
-import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.jasmine.domain.model.AppLanguage
 import com.jasmine.domain.model.AppTheme
@@ -53,7 +69,7 @@ import com.jasmine.domain.model.NavigationStyle
 private val CardBorderWidth = 1.dp
 
 /** 设置页内部的子页面。 */
-internal enum class SettingsPage { MENU, PROVIDER, APPEARANCE, LANGUAGE, NAVIGATION_STYLE }
+internal enum class SettingsPage { MENU, PROVIDER, LANGUAGE, NAVIGATION_STYLE }
 
 /**
  * 设置：一个菜单页 + 每个功能一个子页面。
@@ -88,7 +104,7 @@ internal fun SettingsRoute(
                     SettingsPage.MENU -> SettingsMenuPage(
                         state = state,
                         onOpenProvider = { page = SettingsPage.PROVIDER },
-                        onOpenAppearance = { page = SettingsPage.APPEARANCE },
+                        onSelectAppTheme = onSelectAppTheme,
                         onOpenLanguage = { page = SettingsPage.LANGUAGE },
                         onOpenNavigation = { page = SettingsPage.NAVIGATION_STYLE },
                     )
@@ -97,11 +113,6 @@ internal fun SettingsRoute(
                         state = state,
                         onSave = onSaveSettings,
                         onDismissError = onDismissError,
-                    )
-
-                    SettingsPage.APPEARANCE -> AppearancePage(
-                        theme = state.appTheme,
-                        onSelect = onSelectAppTheme,
                     )
 
                     SettingsPage.LANGUAGE -> LanguagePage(
@@ -133,22 +144,34 @@ internal fun SettingsRoute(
     }
 }
 
-/** 菜单页：功能分组，每项进一个子页面。 */
+/** 菜单页：颜色模式在最上面直接可点，其余功能各进一个子页面。 */
 @Composable
 private fun SettingsMenuPage(
     state: HomeUiState,
     onOpenProvider: () -> Unit,
-    onOpenAppearance: () -> Unit,
+    onSelectAppTheme: (AppTheme) -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenNavigation: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
         SettingsHeader(title = stringResource(R.string.settings_title))
         Column(
             // 卡片与页头之间留出呼吸空间，不要贴在一起
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 颜色模式不需要进子页面：三张预览直接摊在菜单顶部，看一眼就能选
+            Text(
+                text = stringResource(R.string.settings_appearance),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+            )
+            ThemeModeCard(theme = state.appTheme, onSelect = onSelectAppTheme)
             SettingsMenuRow(
                 title = stringResource(R.string.settings_provider),
                 subtitle = if (state.settingsConfigured) {
@@ -160,11 +183,6 @@ private fun SettingsMenuPage(
                     stringResource(R.string.settings_provider_unconfigured)
                 },
                 onClick = onOpenProvider,
-            )
-            SettingsMenuRow(
-                title = stringResource(R.string.settings_appearance),
-                subtitle = stringResource(state.appTheme.titleRes()),
-                onClick = onOpenAppearance,
             )
             SettingsMenuRow(
                 title = stringResource(R.string.settings_language),
@@ -179,6 +197,217 @@ private fun SettingsMenuPage(
         }
     }
 }
+
+/** 三张预览的展示顺序：默认的「跟随系统」在左，然后深色，最后浅色。 */
+private val ThemeOptions = listOf(AppTheme.SYSTEM, AppTheme.DARK, AppTheme.LIGHT)
+
+/**
+ * 颜色模式卡片：一张大卡片，里面并排三张缩小的界面预览，
+ * 选中的那张套一圈主题色的描边，标题也跟着变色。
+ */
+@Composable
+private fun ThemeModeCard(
+    theme: AppTheme,
+    onSelect: (AppTheme) -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    // 当前屏幕上实际是明是暗：目标明暗和它一样就没有扩散的必要
+    val currentDark = theme.isDark(systemDark)
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MoonGlyph(
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    background = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_color_mode),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ThemeOptions.forEach { option ->
+                    val optionDark = option.isDark(systemDark)
+                    ThemeOptionTile(
+                        theme = option,
+                        selected = option == theme,
+                        switchToDark = optionDark,
+                        sameLook = optionDark == currentDark,
+                        onClick = { onSelect(option) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 单张预览 + 下方文字；整块（含文字）都是点击区，和图片里的交互一致。 */
+@Composable
+private fun ThemeOptionTile(
+    theme: AppTheme,
+    selected: Boolean,
+    /** 目标是不是深色：决定扩散是往外长还是往里收。 */
+    switchToDark: Boolean,
+    /** 目标明暗和现在一样（例如浅色 ↔ 跟随系统且系统也是浅色）：直接换，不播扩散。 */
+    sameLook: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reveal = LocalThemeReveal.current
+    // 圆形扩散的圆心：这张预览在屏幕上的中心
+    var centerInWindow by remember { mutableStateOf(Offset.Zero) }
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.large)
+            .clickable {
+                // 已经选中的那张不重复播动画，点了也什么都不用变
+                if (selected) return@clickable
+                if (reveal == null || sameLook) {
+                    onClick()
+                } else {
+                    // 目标是深色就向外扩，目标是浅色就向内收（和原型同一条规则）
+                    reveal.revealFrom(
+                        originInWindow = centerInWindow,
+                        toDark = switchToDark,
+                    ) { onClick() }
+                }
+            }
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(PreviewAspectRatio)
+                .onGloballyPositioned { centerInWindow = it.boundsInWindow().center }
+                // 选中环画在预览外面，中间留一道空隙，预览本身不被压窄
+                .border(
+                    width = PreviewRingWidth,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.Transparent
+                    },
+                    shape = PreviewRingShape,
+                )
+                .padding(PreviewRingGap)
+                .clip(PreviewShape),
+        ) {
+            ThemePreview(theme = theme, modifier = Modifier.fillMaxSize())
+        }
+        Text(
+            text = stringResource(theme.titleRes()),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(top = 9.dp),
+        )
+    }
+}
+
+/**
+ * 预览里的示意界面：底色、两条灰块、右下角一个色点。
+ *
+ * 三种模式画的是同一张图的三套配色，所以浅色/深色用固定值——
+ * 它们预览的正是"另一种模式"，不能跟着当前主题走。
+ */
+@Composable
+private fun ThemePreview(theme: AppTheme, modifier: Modifier) {
+    val light = theme == AppTheme.LIGHT || theme == AppTheme.SYSTEM
+    Canvas(modifier) {
+        // 跟随系统：左上浅、右下深，沿对角线切开
+        if (theme == AppTheme.SYSTEM) {
+            drawRect(PreviewLightSurface)
+            val split = Path().apply {
+                moveTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(split, PreviewDarkSurface)
+        } else if (light) {
+            drawRect(PreviewLightSurface)
+        } else {
+            drawRect(PreviewDarkSurface)
+        }
+
+        // 两条示意文字，长度不同才像真的文案
+        val barHeight = size.height * 0.075f
+        val barRadius = CornerRadius(barHeight / 2f)
+        val barLeft = size.width * 0.16f
+        val barTop = size.height * 0.2f
+        listOf(0.46f, 0.32f).forEachIndexed { index, widthRatio ->
+            drawRoundRect(
+                color = if (light) PreviewLightBar else PreviewDarkBar,
+                topLeft = Offset(barLeft, barTop + index * barHeight * 2.4f),
+                size = Size(size.width * widthRatio, barHeight),
+                cornerRadius = barRadius,
+            )
+        }
+
+        // 右下角的示意色点：坐在哪一半配色上，就用那一半的强调色
+        drawCircle(
+            color = if (theme == AppTheme.LIGHT) PreviewLightAccent else PreviewDarkAccent,
+            radius = size.minDimension * 0.085f,
+            center = Offset(size.width * 0.76f, size.height * 0.73f),
+        )
+
+        // 浅色预览是白底白卡，用细边把轮廓拉出来
+        drawRoundRect(
+            color = if (light) PreviewLightEdge else PreviewDarkEdge,
+            cornerRadius = CornerRadius(size.minDimension * 0.06f),
+            style = Stroke(width = PreviewEdgeWidth.toPx()),
+        )
+    }
+}
+
+/** 月亮图标：整圆挖掉偏移的一块，剩下的就是一弯月牙；挖掉的颜色取卡片底色。 */
+@Composable
+private fun MoonGlyph(
+    tint: Color,
+    background: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val radius = size.minDimension / 2f
+        drawCircle(color = tint, radius = radius, center = center)
+        drawCircle(
+            color = background,
+            radius = radius * 0.84f,
+            center = Offset(center.x + radius * 0.42f, center.y - radius * 0.38f),
+        )
+    }
+}
+
+/** 预览色板：浅色/深色两套固定值，和原型的两套配色一致。 */
+private val PreviewLightSurface = Color(0xFFFFFFFF)
+private val PreviewLightEdge = Color(0xFFE7E8EE)
+private val PreviewLightBar = Color(0xFF7A7D8C)
+private val PreviewLightAccent = Color(0xFF4F46E5)
+private val PreviewDarkSurface = Color(0xFF171925)
+private val PreviewDarkEdge = Color(0xFF262938)
+private val PreviewDarkBar = Color(0xFF8C90A6)
+private val PreviewDarkAccent = Color(0xFFA5B4FC)
+private val PreviewAspectRatio = 1.55f
+private val PreviewRingWidth = 2.dp
+private val PreviewRingGap = 4.dp
+private val PreviewEdgeWidth = 1.dp
+private val PreviewShape = RoundedCornerShape(12.dp)
+private val PreviewRingShape = RoundedCornerShape(16.dp)
 
 @Composable
 private fun SettingsMenuRow(
@@ -299,30 +528,6 @@ private fun ProviderSettingsPage(
                         Text(stringResource(R.string.settings_acknowledge))
                     }
                 }
-            }
-        }
-    }
-}
-
-/** 外观：跟随系统 / 浅色 / 深色，选中即生效并保存。 */
-@Composable
-private fun AppearancePage(
-    theme: AppTheme,
-    onSelect: (AppTheme) -> Unit,
-) {
-    Column(Modifier.fillMaxSize()) {
-        SettingsHeader(title = stringResource(R.string.settings_appearance))
-        Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AppTheme.entries.forEach { option ->
-                SettingsOptionRow(
-                    title = stringResource(option.titleRes()),
-                    description = stringResource(option.descRes()),
-                    selected = option == theme,
-                    onClick = { onSelect(option) },
-                )
             }
         }
     }
@@ -449,13 +654,6 @@ internal fun AppTheme.titleRes(): Int = when (this) {
     AppTheme.SYSTEM -> R.string.settings_theme_system
     AppTheme.LIGHT -> R.string.settings_theme_light
     AppTheme.DARK -> R.string.settings_theme_dark
-}
-
-@StringRes
-private fun AppTheme.descRes(): Int = when (this) {
-    AppTheme.SYSTEM -> R.string.settings_theme_system_desc
-    AppTheme.LIGHT -> R.string.settings_theme_light_desc
-    AppTheme.DARK -> R.string.settings_theme_dark_desc
 }
 
 @StringRes

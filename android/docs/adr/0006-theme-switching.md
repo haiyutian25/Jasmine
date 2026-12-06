@@ -13,8 +13,9 @@
 - **偏好模型**：领域新增 `AppTheme { SYSTEM, LIGHT, DARK }`，带 `isDark(systemDark)` 把「系统当前深色与否」折算成最终明暗，界面不需要各自再写一遍 when。
 - **持久化**：沿用 `UiPreferencesRepository`（DataStore 键 `ui.appTheme`，默认 `SYSTEM`），与导航样式放在同一个偏好仓库里，读写路径一致。
 - **应用级生效**：`AppViewModel` 暴露 `theme: StateFlow<AppTheme>`，`AppRoot` 用 `JasmineTheme(darkTheme = theme.isDark(isSystemInDarkTheme()))` 包住整个导航图；切换后整棵树重组，不需要重启 Activity。
-- **设置入口**：设置菜单新增「外观」，子页面三个选项（跟随系统 / 浅色 / 深色），选中即写入，副标题显示当前选择。写入失败保留旧主题并弹提示。
+- **设置入口**：设置菜单顶部就是「外观 · 颜色模式」卡片，三张缩小的界面预览并排（浅色 / 深色 / 跟随系统），点哪张就换哪张，选中的套一圈主题色描边；不再单独开子页面。写入失败保留旧主题并弹提示。
 - **状态同源**：`HomeViewModel` 也订阅同一仓库（设置页要显示当前选择），两边都只是观察者，唯一写入点是设置页。
+- **配色**：采用原型的成对色板——浅色页底保持工程原有的 `#F7F9FE`（只这一项不跟随原型），卡片 `#FFFFFF`、主文字 `#14151A`、次要文字 `#7A7D8C`、描边 `#E7E8EE`、强调色 `#4F46E5`；深色页底 `#0D0E14`、卡片 `#171925`、主文字 `#ECEDF5`、次要文字 `#8C90A6`、描边 `#262938`、强调色 `#A5B4FC`。
 - **粒子启动页**：舞台的加色混合改为按「当前主题底色的亮度」判断，而不是 `isSystemInDarkTheme()`，强制深色时开场也按深色画。
 
 ## 备选方案
@@ -27,8 +28,9 @@
 
 - 新增公开 API：`AppTheme`、`UiPreferencesRepository.appTheme` / `saveAppTheme`；`architecture/public-api.snapshot` 已更新。
 - `HomeUiState`（internal）新增 `appTheme` 与 `SetAppTheme` 事件；`AppViewModel` 构造参数新增偏好仓库。
-- 新增测试：仓库默认值与持久化、reducer 与 ViewModel 的主题路径、Compose 断言（菜单 → 外观 → 深色）。
-- 主题切换是即时换肤，没有转场动画；深色下的页面底色为 `#17191D`，卡片为 `#1B1C20`。
+- 新增测试：仓库默认值与持久化、reducer 与 ViewModel 的主题路径、Compose 断言（菜单顶部直接点「深色」、点击走圆形扩散）。
+- 换肤的转场是圆形扩散，见 ADR-0008；主题值本身仍然只是一次状态写入，动画不参与持久化。
+- 预览卡片里的色点是固定示意值（浅色 `#4F46E5`、深色 `#A5B4FC`），不跟当前主题走。
 
 ## 复审条件
 
