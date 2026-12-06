@@ -30,6 +30,8 @@
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/floating/nav/NavIcon.kt: class NavIcon(val strokes: List<Path>)
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/floating/nav/NavIcons.kt: object NavIcons
 :core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/floating/nav/TracingNavIcon.kt: fun TracingNavIcon( icon: NavIcon, tint: Color, selected: Boolean, pressed: Boolean, modifier: Modifier = Modifier, )
+:core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/particle/ParticleLaunchReel.kt: fun ParticleLaunchReel( onFinished: () -> Unit, modifier: Modifier = Modifier, )
+:core:designsystem:src/main/kotlin/com/jasmine/core/designsystem/particle/ParticleReel.kt: fun ParticleReel( modifier: Modifier = Modifier, restartOnTap: Boolean = true, )
 :core:logger:src/main/kotlin/com/jasmine/core/logger/AndroidLogger.kt: class AndroidLogger @Inject constructor() : Logger
 :core:logger:src/main/kotlin/com/jasmine/core/logger/Logger.kt: interface Logger
 :core:network:src/main/kotlin/com/jasmine/core/network/NetworkMonitor.kt: class NetworkMonitor @Inject constructor( @ApplicationContext context: Context, )

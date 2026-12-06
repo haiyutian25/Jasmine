@@ -6,7 +6,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.jasmine.core.designsystem.particle.ParticleLaunchReel
 import dagger.hilt.android.AndroidEntryPoint
+
+/**
+ * 启动时是否先播粒子文字；想直接进聊天页把它改成 false 即可。
+ */
+private const val SHOW_LAUNCH_REEL = true
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -15,7 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppRoot(appViewModel) }
+        setContent { JasmineLaunch(appViewModel) }
         dispatchDeepLink(intent)
     }
 
@@ -27,5 +41,20 @@ class MainActivity : ComponentActivity() {
 
     private fun dispatchDeepLink(intent: Intent) {
         intent.dataString?.let { appViewModel.onEvent(AppUiEvent.DeepLinkReceived(it)) }
+    }
+}
+
+/**
+ * 启动页盖在应用之上：粒子聚成名字、落字后停留一瞬再交还应用，点按立即跳过。
+ * 用 rememberSaveable 记住状态，旋屏不会重播。
+ */
+@Composable
+private fun JasmineLaunch(viewModel: AppViewModel) {
+    var isLaunching by rememberSaveable { mutableStateOf(SHOW_LAUNCH_REEL) }
+    Box(Modifier.fillMaxSize()) {
+        AppRoot(viewModel)
+        if (isLaunching) {
+            ParticleLaunchReel(onFinished = { isLaunching = false })
+        }
     }
 }
