@@ -72,7 +72,14 @@ import com.jasmine.domain.model.NavigationStyle
 private val CardBorderWidth = 1.dp
 
 /** 设置页内部的子页面。 */
-internal enum class SettingsPage { MENU, PROVIDER, LANGUAGE, NAVIGATION_STYLE, UPDATE }
+internal enum class SettingsPage {
+    MENU,
+    PROVIDER,
+    LANGUAGE,
+    NAVIGATION_STYLE,
+    UPDATE,
+    ABOUT,
+}
 
 /**
  * 设置：一个菜单页 + 每个功能一个子页面。
@@ -115,6 +122,7 @@ internal fun SettingsRoute(
                         onOpenLanguage = { page = SettingsPage.LANGUAGE },
                         onOpenNavigation = { page = SettingsPage.NAVIGATION_STYLE },
                         onOpenUpdate = { page = SettingsPage.UPDATE },
+                        onOpenAbout = { page = SettingsPage.ABOUT },
                     )
 
                     SettingsPage.PROVIDER -> ProviderSettingsPage(
@@ -142,6 +150,8 @@ internal fun SettingsRoute(
                         onCancelDownload = onCancelUpdateDownload,
                         onInstall = onInstallUpdate,
                     )
+
+                    SettingsPage.ABOUT -> AboutPage(currentVersion = state.currentVersion)
                 }
             }
 
@@ -171,6 +181,7 @@ private fun SettingsMenuPage(
     onOpenLanguage: () -> Unit,
     onOpenNavigation: () -> Unit,
     onOpenUpdate: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -220,6 +231,11 @@ private fun SettingsMenuPage(
                     state.currentVersion.ifBlank { "—" },
                 ),
                 onClick = onOpenUpdate,
+            )
+            SettingsMenuRow(
+                title = stringResource(R.string.settings_about),
+                subtitle = stringResource(R.string.settings_about_subtitle),
+                onClick = onOpenAbout,
             )
         }
     }
@@ -803,6 +819,138 @@ private fun UpdateInstallUi.Downloading.fractionOrNull(): Float? {
     if (total <= 0) return null
     return (downloadedBytes.toFloat() / total).coerceIn(0f, 1f)
 }
+
+/**
+ * 关于：应用名、版本、一句说明，以及打开仓库与发布页的入口。
+ *
+ * 只做展示，没有可改的状态；版本号沿用检查更新页那一份。
+ */
+@Composable
+private fun AboutPage(currentVersion: String) {
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        SettingsHeader(title = stringResource(R.string.settings_about))
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // 品牌卡：图标位置用一弯月牙占位，和设置页头部的标记同款
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.shapes.large,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MoonGlyph(
+                            tint = MaterialTheme.colorScheme.primary,
+                            background = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_about_app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.settings_about_version,
+                            currentVersion.ifBlank { "—" },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_about_tagline),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+
+            AboutLinkRow(
+                title = stringResource(R.string.settings_about_repository),
+                subtitle = REPOSITORY_URL.removePrefix("https://"),
+                onClick = { context.openUrl(REPOSITORY_URL) },
+            )
+            AboutLinkRow(
+                title = stringResource(R.string.settings_about_releases),
+                subtitle = stringResource(R.string.settings_about_releases_subtitle),
+                onClick = { context.openUrl("$REPOSITORY_URL/releases") },
+            )
+        }
+    }
+}
+
+/** 关于页里的一条外链：点开交给系统浏览器。 */
+@Composable
+private fun AboutLinkRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** 打开外部链接；没有浏览器时不至于把界面搞崩。 */
+private fun android.content.Context.openUrl(url: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+    } catch (error: android.content.ActivityNotFoundException) {
+        // 没有能处理这个链接的应用：静默放弃，不要因为点了一条外链崩溃
+        android.util.Log.w("SettingsScreen", "no activity for ${error.message}")
+    }
+}
+
+/** 仓库地址：关于页与技术信息都指这里，换仓库只改这一处。 */
+private const val REPOSITORY_URL = "https://github.com/haiyutian25/Jasmine"
 
 @Composable
 private fun SettingsOptionRow(

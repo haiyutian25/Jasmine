@@ -18,6 +18,14 @@
     <string name="settings_update_checking_button">Checking</string>
     <string name="settings_update_check_again">Check now</string>
     <string name="settings_update_open_release">Open release page</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_app_name">Jasmine</string>
+    <string name="settings_about_subtitle">Version, source code and releases</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_tagline">A quiet, focused chat assistant</string>
+    <string name="settings_about_repository">Source code</string>
+    <string name="settings_about_releases">Releases</string>
+    <string name="settings_about_releases_subtitle">See what changed in each version</string>
     <string name="settings_update_download">Download update</string>
     <string name="settings_update_downloading">Downloading</string>
     <string name="settings_update_cancel">Cancel download</string>

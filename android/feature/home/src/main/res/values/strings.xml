@@ -18,6 +18,14 @@
     <string name="settings_update_checking_button">正在检查</string>
     <string name="settings_update_check_again">立即检查</string>
     <string name="settings_update_open_release">打开发布页</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_about_app_name">茉莉</string>
+    <string name="settings_about_subtitle">版本、仓库与反馈</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_tagline">一个安静、专注的对话助手</string>
+    <string name="settings_about_repository">源代码</string>
+    <string name="settings_about_releases">发布记录</string>
+    <string name="settings_about_releases_subtitle">查看每个版本改了什么</string>
     <string name="settings_update_download">下载更新</string>
     <string name="settings_update_downloading">正在下载</string>
     <string name="settings_update_cancel">取消下载</string>

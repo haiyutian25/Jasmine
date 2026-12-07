@@ -391,6 +391,21 @@ class HomeScreenContentTest {
     }
 
     @Test
+    fun aboutPageShowsBrandVersionAndLinks() {
+        setContent(
+            HomeUiState(isSettingsOpen = true, currentVersion = "1.0.2"),
+        )
+
+        composeRule.onNodeWithText("关于").performScrollTo().performClick()
+
+        // 品牌、版本、两句说明与两条外链
+        composeRule.onNodeWithText("茉莉").assertIsDisplayed()
+        composeRule.onNodeWithText("版本 1.0.2").assertIsDisplayed()
+        composeRule.onNodeWithText("源代码").assertIsDisplayed()
+        composeRule.onNodeWithText("发布记录").assertIsDisplayed()
+    }
+
+    @Test
     fun languageSubpageSwitchesLanguage() {
         var selected: AppLanguage? = null
         setContent(HomeUiState(isSettingsOpen = true), onSelectLanguage = { selected = it })
