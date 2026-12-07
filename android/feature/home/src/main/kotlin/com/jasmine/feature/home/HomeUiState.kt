@@ -23,6 +23,7 @@ internal data class HomeUiState(
     /** 已安装版本名，检查更新页把它显示出来。 */
     val currentVersion: String = "",
     val updateCheck: UpdateCheckUi = UpdateCheckUi.Idle,
+    val updateInstall: UpdateInstallUi = UpdateInstallUi.Idle,
     val error: AppError? = null,
     val pendingEffects: List<PendingEffect<HomeUiEffect>> = emptyList(),
     val blockedActions: List<PendingEffect<HomeUiEffect>> = emptyList(),
@@ -32,7 +33,7 @@ internal data class HomeUiState(
         get() = settings?.isConfigured == true
 }
 
-/** 检查更新页的四种状态。 */
+/** 检查更新页的状态：查到的结果 + 下载安装的进度，两者独立。 */
 internal sealed interface UpdateCheckUi {
     /** 还没查过。 */
     data object Idle : UpdateCheckUi
@@ -45,6 +46,19 @@ internal sealed interface UpdateCheckUi {
     data class Available(val info: AppUpdateInfo) : UpdateCheckUi
 
     data class Failed(val error: AppError) : UpdateCheckUi
+}
+
+/** 下载与安装的阶段，只在「发现新版本」之后有意义。 */
+internal sealed interface UpdateInstallUi {
+    /** 还没有开始下载。 */
+    data object Idle : UpdateInstallUi
+
+    data class Downloading(val downloadedBytes: Long, val totalBytes: Long?) : UpdateInstallUi
+
+    /** 已经下好，等待用户点安装。 */
+    data class Ready(val path: String) : UpdateInstallUi
+
+    data class Failed(val error: AppError) : UpdateInstallUi
 }
 
 internal data class HomeMessageUi(
@@ -63,6 +77,8 @@ internal sealed interface HomeUiEvent {
     data class SetAppTheme(val theme: AppTheme) : HomeUiEvent
     data class SetAppLanguage(val language: AppLanguage) : HomeUiEvent
     data object CheckForUpdate : HomeUiEvent
+    data object DownloadUpdate : HomeUiEvent
+    data class InstallUpdate(val path: String) : HomeUiEvent
     data object ClearConversation : HomeUiEvent
     data object DismissError : HomeUiEvent
     data object RecoverBlockedActions : HomeUiEvent

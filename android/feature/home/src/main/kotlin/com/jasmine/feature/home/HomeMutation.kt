@@ -16,6 +16,13 @@ internal sealed interface HomeMutation {
     data object UpdateCheckStarted : HomeMutation
     data class UpdateCheckSucceeded(val info: AppUpdateInfo) : HomeMutation
     data class UpdateCheckFailed(val error: AppError) : HomeMutation
+    data object UpdateDownloadStarted : HomeMutation
+    data class UpdateDownloadProgress(
+        val downloadedBytes: Long,
+        val totalBytes: Long?,
+    ) : HomeMutation
+    data class UpdateDownloadSucceeded(val path: String) : HomeMutation
+    data class UpdateDownloadFailed(val error: AppError) : HomeMutation
     data object SettingsOpened : HomeMutation
     data object SettingsDismissed : HomeMutation
     data object SettingsSaveStarted : HomeMutation

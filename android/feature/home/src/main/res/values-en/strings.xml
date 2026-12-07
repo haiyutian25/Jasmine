@@ -16,8 +16,13 @@
     <string name="settings_update_available">Version %1$s is available</string>
     <string name="settings_update_failed">Check failed</string>
     <string name="settings_update_checking_button">Checking</string>
-    <string name="settings_update_check_again">Check again</string>
+    <string name="settings_update_check_again">Check now</string>
     <string name="settings_update_open_release">Open release page</string>
+    <string name="settings_update_download">Download update</string>
+    <string name="settings_update_downloading">Downloading</string>
+    <string name="settings_update_install">Install now</string>
+    <string name="settings_update_progress">Downloading %1$d%%</string>
+    <string name="settings_update_progress_unknown">%1$.1f MB downloaded</string>
     <string name="settings_provider_configured">%1$s · connected</string>
     <string name="settings_provider_unconfigured">Not configured — add the endpoint, model and key</string>
     <string name="settings_back">Back</string>

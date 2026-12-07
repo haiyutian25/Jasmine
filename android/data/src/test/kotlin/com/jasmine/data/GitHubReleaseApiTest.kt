@@ -120,4 +120,112 @@ class GitHubReleaseApiTest {
             result,
         )
     }
+
+    // ---- 抗限流的三层退让 ----
+
+    @Test
+    fun firstCallSendsNoConditionalHeaderButStoresTheEtag() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .body(releaseJson)
+                .addHeader("ETag", "\"abc123\"")
+                .build(),
+        )
+
+        api().latestRelease("1.0.0")
+
+        // 第一次没有缓存，不该带 If-None-Match
+        assertEquals(null, server.takeRequest().headers["If-None-Match"])
+    }
+
+    @Test
+    fun etagIsSentBackAndNotModifiedReusesTheCache() = runTest {
+        server.enqueue(
+            MockResponse.Builder()
+                .body(releaseJson)
+                .addHeader("ETag", "\"abc123\"")
+                .build(),
+        )
+        server.enqueue(MockResponse.Builder().code(304).build())
+        val api = api()
+
+        api.latestRelease("1.0.0")
+        val second = api.latestRelease("1.0.0")
+        server.takeRequest()
+        val conditional = server.takeRequest()
+
+        // 第二次带 If-None-Match，回了 304 仍然拿得到版本，且这次不计配额
+        assertEquals("\"abc123\"", conditional.headers["If-None-Match"])
+        assertEquals("v1.2.0", (second as AppResult.Success).data?.tagName)
+    }
+
+    @Test
+    fun exhaustedQuotaSkipsTheApiUntilReset() = runTest {
+        // 第一次：配额用完，头部说重置时间在很久以后
+        server.enqueue(
+            MockResponse.Builder()
+                .code(403)
+                .addHeader("X-RateLimit-Remaining", "0")
+                .addHeader("X-RateLimit-Reset", "9999999999")
+                .build(),
+        )
+        server.enqueue(
+            MockResponse.Builder()
+                .body(
+                    """
+                    <feed><entry>
+                      <link rel="alternate" href="https://github.com/haiyutian25/Jasmine/releases/tag/v1.4.0"/>
+                    </entry></feed>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+        // 第二次：本该直接走信息流，不再碰 API
+        server.enqueue(
+            MockResponse.Builder()
+                .body(
+                    """
+                    <feed><entry>
+                      <link rel="alternate" href="https://github.com/haiyutian25/Jasmine/releases/tag/v1.4.0"/>
+                    </entry></feed>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+        val api = api()
+
+        api.latestRelease("1.0.0")
+        val second = api.latestRelease("1.0.0")
+
+        assertEquals("v1.4.0", (second as AppResult.Success).data?.tagName)
+        // 请求顺序：API(403) → feed → feed，第二次没有再去撞 API
+        assertEquals(3, server.requestCount)
+        server.takeRequest()
+        server.takeRequest()
+        assertEquals("/releases.atom", server.takeRequest().target)
+    }
+
+    @Test
+    fun feedCarriesADerivableApkUrl() = runTest {
+        server.enqueue(MockResponse.Builder().code(403).build())
+        server.enqueue(
+            MockResponse.Builder()
+                .body(
+                    """
+                    <feed><entry>
+                      <link rel="alternate" href="https://github.com/haiyutian25/Jasmine/releases/tag/v1.5.0"/>
+                    </entry></feed>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+
+        val release = (api().latestRelease("1.0.0") as AppResult.Success).data
+
+        // 走 feed 也拿得到安装包：按发布工作流的固定命名拼出来
+        assertEquals(
+            "https://github.com/haiyutian25/Jasmine/releases/download/v1.5.0/Jasmine-arm64-v1.5.0.apk",
+            release?.apkUrl,
+        )
+    }
 }

@@ -26,6 +26,19 @@ internal object HomeReducer {
         is HomeMutation.UpdateCheckFailed -> state.copy(
             updateCheck = UpdateCheckUi.Failed(mutation.error),
         )
+        HomeMutation.UpdateDownloadStarted -> state.copy(updateInstall = UpdateInstallUi.Downloading(0, null))
+        is HomeMutation.UpdateDownloadProgress -> state.copy(
+            updateInstall = UpdateInstallUi.Downloading(
+                mutation.downloadedBytes,
+                mutation.totalBytes,
+            ),
+        )
+        is HomeMutation.UpdateDownloadSucceeded -> state.copy(
+            updateInstall = UpdateInstallUi.Ready(mutation.path),
+        )
+        is HomeMutation.UpdateDownloadFailed -> state.copy(
+            updateInstall = UpdateInstallUi.Failed(mutation.error),
+        )
         HomeMutation.SettingsOpened -> state.copy(isSettingsOpen = true)
         HomeMutation.SettingsDismissed -> state.copy(isSettingsOpen = false)
         HomeMutation.SettingsSaveStarted -> state.copy(isSavingSettings = true, error = null)

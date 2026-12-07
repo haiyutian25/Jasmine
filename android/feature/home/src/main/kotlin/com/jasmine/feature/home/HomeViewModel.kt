@@ -51,6 +51,10 @@ internal class HomeViewModel @Inject constructor(
     private var settingsJob: Job? = null
     private var resetJob: Job? = null
     private var updateJob: Job? = null
+    private var downloadJob: Job? = null
+
+    /** 待安装的 APK 路径；界面取走并拉起安装器后置空。 */
+    val pendingInstall = MutableStateFlow<String?>(null)
 
     init {
         // 语言由系统按应用保存，没有 Flow：启动时读一次，切换时 Activity 会重建
@@ -88,6 +92,8 @@ internal class HomeViewModel @Inject constructor(
             is HomeUiEvent.SetAppTheme -> saveAppTheme(event.theme)
             is HomeUiEvent.SetAppLanguage -> saveAppLanguage(event.language)
             HomeUiEvent.CheckForUpdate -> checkForUpdate()
+            HomeUiEvent.DownloadUpdate -> downloadUpdate()
+            is HomeUiEvent.InstallUpdate -> installUpdate(event.path)
             HomeUiEvent.ClearConversation -> clearConversation()
             HomeUiEvent.DismissError -> dispatch(HomeMutation.ErrorCleared)
             HomeUiEvent.RecoverBlockedActions -> dispatch(HomeMutation.BlockedActionsRecovered)
@@ -148,6 +154,39 @@ internal class HomeViewModel @Inject constructor(
         }
         updateJob = job
         job.start()
+    }
+
+    /** 下载新版本的安装包；进度直接写进状态，界面按百分比画进度条。 */
+    private fun downloadUpdate() {
+        if (downloadJob?.isActive == true) return
+        val info = (uiState.value.updateCheck as? UpdateCheckUi.Available)?.info ?: return
+        dispatch(HomeMutation.UpdateDownloadStarted)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val result = checkForUpdateUseCase.download(info) { downloaded, total ->
+                dispatch(HomeMutation.UpdateDownloadProgress(downloaded, total))
+            }
+            when (result) {
+                is AppResult.Success -> dispatch(HomeMutation.UpdateDownloadSucceeded(result.data))
+                is AppResult.Failure -> dispatch(HomeMutation.UpdateDownloadFailed(result.error))
+            }
+        }
+        downloadJob = job
+        job.start()
+    }
+
+    /**
+     * 把下好的安装包交给系统安装器。
+     *
+     * 安装弹窗必须由 Activity 拉起来，所以这里只把路径交给界面层，权限（未知来源安装）
+     * 由系统自己询问用户，应用不做额外拦截。
+     */
+    private fun installUpdate(path: String) {
+        pendingInstall.value = path
+    }
+
+    /** 界面处理完安装请求后清空，避免旋屏时重复拉起安装器。 */
+    fun onInstallHandled() {
+        pendingInstall.value = null
     }
 
     private fun saveSettings(event: HomeUiEvent.SaveSettings) {

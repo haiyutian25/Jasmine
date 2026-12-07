@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 应用内安装更新：Android 8 起需要这条权限，用户仍需在系统弹窗里确认 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".JasmineApplication"
@@ -27,6 +29,16 @@
                 <data android:scheme="jasmine" android:host="app" />
             </intent-filter>
         </activity>
+        <!-- 安装更新用：把缓存里的 APK 以 content:// 交给系统安装器 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <!-- Android 13 以下由 AppCompat 代存「按应用语言」，13 以上系统自己存 -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

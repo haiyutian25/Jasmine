@@ -18,4 +18,14 @@ class CheckForUpdateUseCase @Inject constructor(
 
     suspend operator fun invoke(): AppResult<AppUpdateInfo> =
         repository.checkUpdate(currentVersionName = repository.currentVersionName())
+
+    /**
+     * 把找到的新版本下载到本地，返回文件路径。
+     *
+     * @param onProgress 已下载字节数与总字节数（总大小未知时为 null）。
+     */
+    suspend fun download(
+        info: AppUpdateInfo,
+        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+    ): AppResult<String> = repository.downloadApk(info = info, onProgress = onProgress)
 }

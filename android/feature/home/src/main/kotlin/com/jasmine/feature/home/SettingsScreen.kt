@@ -31,13 +31,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +89,8 @@ internal fun SettingsRoute(
     onSelectAppTheme: (AppTheme) -> Unit,
     onSelectAppLanguage: (AppLanguage) -> Unit,
     onCheckForUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: (String) -> Unit,
     onDismissError: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
@@ -132,8 +134,11 @@ internal fun SettingsRoute(
 
                     SettingsPage.UPDATE -> UpdatePage(
                         check = state.updateCheck,
+                        install = state.updateInstall,
                         currentVersion = state.currentVersion,
                         onCheck = onCheckForUpdate,
+                        onDownload = onDownloadUpdate,
+                        onInstall = onInstallUpdate,
                     )
                 }
             }
@@ -602,22 +607,21 @@ private fun NavigationStylePage(
 }
 
 /**
- * 检查更新：一进来就查一次，结果分「已是最新」「有新版本」「查询失败」三档。
+ * 检查更新：进去先用一句话说明「点了才查」，不自动请求网络。
  *
- * 新版本不在这里下载安装，只把发布说明摊开，并给一个回到 GitHub 发布页的入口 ——
- * 安装包怎么装交给系统浏览器与安装器，和克隆工程的更新入口同一套做法。
+ * 有新版本时把发布说明摊开，并提供应用内下载与安装；安装包文件由系统安装器接管，
+ * 未知来源授权由系统自己弹窗询问。
  */
 @Composable
 private fun UpdatePage(
     check: UpdateCheckUi,
+    install: UpdateInstallUi,
     currentVersion: String,
     onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    // 进页面就查一次；已经查过（含失败）就不再自动重查，重试交给按钮
-    LaunchedEffect(Unit) {
-        if (check is UpdateCheckUi.Idle) onCheck()
-    }
 
     Column(
         modifier = Modifier
@@ -687,28 +691,108 @@ private fun UpdatePage(
                 }
             }
 
-            Button(
-                onClick = {
-                    val url = (check as? UpdateCheckUi.Available)?.info?.releaseUrl
-                    if (url.isNullOrBlank()) {
-                        onCheck()
-                    } else {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                    }
-                },
-                enabled = check !is UpdateCheckUi.Checking,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            // 下载进度：只有真的在下载时才出现
+            if (install is UpdateInstallUi.Downloading) {
                 Text(
-                    when (check) {
-                        UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking_button)
-                        is UpdateCheckUi.Available -> stringResource(R.string.settings_update_open_release)
-                        else -> stringResource(R.string.settings_update_check_again)
-                    },
+                    text = install.progressText(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val fraction = install.fractionOrNull()
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (install is UpdateInstallUi.Failed) {
+                Text(
+                    text = install.error.toHomeUiText().asString(context),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            when {
+                // 已下好：主按钮变「立即安装」
+                install is UpdateInstallUi.Ready -> Button(
+                    onClick = { onInstall(install.path) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.settings_update_install))
+                }
+
+                // 有新版本且发布带 APK：主按钮是「下载更新」
+                available != null && available.info.canInstallInApp -> Button(
+                    onClick = onDownload,
+                    enabled = install !is UpdateInstallUi.Downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (install is UpdateInstallUi.Downloading) {
+                            stringResource(R.string.settings_update_downloading)
+                        } else {
+                            stringResource(R.string.settings_update_download)
+                        },
+                    )
+                }
+
+                // 没有 APK 或还没查：原来的检查 / 打开发布页
+                else -> Button(
+                    onClick = {
+                        val url = available?.info?.releaseUrl
+                        if (url.isNullOrBlank()) onCheck() else context.startActivity(
+                            Intent(Intent.ACTION_VIEW, url.toUri()),
+                        )
+                    },
+                    enabled = check !is UpdateCheckUi.Checking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when (check) {
+                            UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking_button)
+                            is UpdateCheckUi.Available -> stringResource(R.string.settings_update_open_release)
+                            else -> stringResource(R.string.settings_update_check_again)
+                        },
+                    )
+                }
+            }
+
+            // 有新版本时保留一个发布页入口，方便看完整说明或手动下载
+            if (available != null) {
+                TextButton(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, available.info.releaseUrl.toUri()))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.settings_update_open_release))
+                }
             }
         }
     }
+}
+
+/** 进度文案：总大小未知时只说已经下了多少。 */
+@Composable
+private fun UpdateInstallUi.Downloading.progressText(): String {
+    val downloadedMb = downloadedBytes / (1024.0 * 1024.0)
+    val total = totalBytes
+    return if (total != null && total > 0) {
+        val percent = (downloadedBytes * 100 / total).coerceIn(0, 100)
+        stringResource(R.string.settings_update_progress, percent)
+    } else {
+        stringResource(R.string.settings_update_progress_unknown, downloadedMb)
+    }
+}
+
+private fun UpdateInstallUi.Downloading.fractionOrNull(): Float? {
+    val total = totalBytes ?: return null
+    if (total <= 0) return null
+    return (downloadedBytes.toFloat() / total).coerceIn(0f, 1f)
 }
 
 @Composable

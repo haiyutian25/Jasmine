@@ -123,6 +123,8 @@ internal fun HomeScreenContent(
     onSelectAppTheme: (AppTheme) -> Unit,
     onSelectAppLanguage: (AppLanguage) -> Unit,
     onCheckForUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: (String) -> Unit,
     onClearConversation: () -> Unit,
     onDismissError: () -> Unit,
     onRecoverBlockedActions: () -> Unit,
@@ -151,6 +153,8 @@ internal fun HomeScreenContent(
             onSelectAppTheme = onSelectAppTheme,
             onSelectAppLanguage = onSelectAppLanguage,
             onCheckForUpdate = onCheckForUpdate,
+            onDownloadUpdate = onDownloadUpdate,
+            onInstallUpdate = onInstallUpdate,
             onDismissError = onDismissError,
         )
         return
@@ -561,6 +565,8 @@ private fun HomeContentPreview() {
             onSelectAppTheme = {},
             onSelectAppLanguage = {},
             onCheckForUpdate = {},
+            onDownloadUpdate = {},
+            onInstallUpdate = {},
             onClearConversation = {},
             onDismissError = {},
             onRecoverBlockedActions = {},
