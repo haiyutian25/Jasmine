@@ -15,6 +15,7 @@
     <string name="settings_update_latest">You are on the latest version</string>
     <string name="settings_update_available">Version %1$s is available</string>
     <string name="settings_update_failed">Check failed</string>
+    <string name="settings_update_no_notes">This release has no notes — open the release page to read them</string>
     <string name="settings_update_checking_button">Checking</string>
     <string name="settings_update_check_again">Check now</string>
     <string name="settings_update_open_release">Open release page</string>

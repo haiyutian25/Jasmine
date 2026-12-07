@@ -641,6 +641,8 @@ private fun UpdatePage(
     onInstall: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    // 有新版本时的信息在下面几处都要用，提到最前面
+    val available = check as? UpdateCheckUi.Available
 
     Column(
         modifier = Modifier
@@ -682,6 +684,15 @@ private fun UpdatePage(
                         },
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                    // 有新版本但没有正文：说明这次是从限流回退的信息流读到的，讲清楚而不是留一片空白
+                    if (available != null && available.info.releaseNotes.isBlank()) {
+                        Text(
+                            text = stringResource(R.string.settings_update_no_notes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
                     if (check is UpdateCheckUi.Failed) {
                         Text(
                             text = check.error.toHomeUiText().asString(context),
@@ -693,9 +704,9 @@ private fun UpdatePage(
                 }
             }
 
-            val available = check as? UpdateCheckUi.Available
-            if (available != null && available.info.releaseNotes.isNotBlank()) {
-                // 发布说明是 Markdown，原样展示：这里只求能读，不做富文本渲染
+            val notes = available?.info?.releaseNotes.orEmpty()
+            if (notes.isNotBlank()) {
+                // 发布说明从 API 或信息流拿到，已剥成纯文本：这里整块原文展示
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -703,7 +714,7 @@ private fun UpdatePage(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = available.info.releaseNotes,
+                        text = notes,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                     )

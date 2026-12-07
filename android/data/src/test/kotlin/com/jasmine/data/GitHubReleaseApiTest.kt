@@ -213,7 +213,10 @@ class GitHubReleaseApiTest {
                 .body(
                     """
                     <feed><entry>
+                      <id>tag:github.com,2008:Repository/1/v1.5.0</id>
                       <link rel="alternate" href="https://github.com/haiyutian25/Jasmine/releases/tag/v1.5.0"/>
+                      <title>Jasmine v1.5.0</title>
+                      <content type="html">&lt;h2&gt;Jasmine v1.5.0&lt;/h2&gt;&lt;p&gt;相比 &lt;code&gt;v1.4.0&lt;/code&gt; 的改动&lt;/p&gt;&lt;ul&gt;&lt;li&gt;feat: 新增关于页&lt;/li&gt;&lt;li&gt;fix: 下载报错&lt;/li&gt;&lt;/ul&gt;</content>
                     </entry></feed>
                     """.trimIndent(),
                 )
@@ -227,5 +230,64 @@ class GitHubReleaseApiTest {
             "https://github.com/haiyutian25/Jasmine/releases/download/v1.5.0/Jasmine-arm64-v1.5.0.apk",
             release?.apkUrl,
         )
+    }
+
+    @Test
+    fun feedUsesTheRealEntryIdFormat() = runTest {
+        // 真实 GitHub 信息流的 id 是 tag:github.com,2008:Repository/<id>/v1.0.3
+        server.enqueue(MockResponse.Builder().code(403).build())
+        server.enqueue(
+            MockResponse.Builder()
+                .body(
+                    """
+                    <feed><entry>
+                      <id>tag:github.com,2008:Repository/1484574921/v1.0.3</id>
+                      <link rel="alternate" type="text/html" href="https://github.com/haiyutian25/Jasmine/releases/tag/v1.0.3"/>
+                      <title>Jasmine v1.0.3</title>
+                      <content type="html">&lt;h2&gt;Jasmine v1.0.3&lt;/h2&gt;&lt;p&gt;相比 &lt;code&gt;v1.0.2&lt;/code&gt; 的改动&lt;/p&gt;</content>
+                    </entry></feed>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+
+        val release = (api().latestRelease("1.0.2") as AppResult.Success).data
+
+        assertEquals("v1.0.3", release?.tagName)
+        assertEquals("Jasmine v1.0.3", release?.title)
+        assertTrue(release?.notes.orEmpty().contains("相比 v1.0.2 的改动"))
+    }
+
+    @Test
+    fun feedReleaseNotesArePlainText() = runTest {
+        server.enqueue(MockResponse.Builder().code(403).build())
+        server.enqueue(
+            MockResponse.Builder()
+                .body(
+                    """
+                    <feed><entry>
+                      <id>tag:github.com,2008:Repository/1/v1.5.0</id>
+                      <link rel="alternate" href="https://github.com/haiyutian25/Jasmine/releases/tag/v1.5.0"/>
+                      <title>Jasmine v1.5.0</title>
+                      <content type="html">&lt;h2&gt;Jasmine v1.5.0&lt;/h2&gt;&lt;p&gt;相比 &lt;code&gt;v1.4.0&lt;/code&gt; 的改动&lt;/p&gt;&lt;ul&gt;&lt;li&gt;feat: 新增关于页&lt;/li&gt;&lt;li&gt;fix: 下载报错&lt;/li&gt;&lt;/ul&gt;&lt;hr /&gt;&lt;p&gt;&lt;strong&gt;SHA-256&lt;/strong&gt;&lt;/p&gt;&lt;pre&gt;&lt;code&gt;397ed16695d0e2fef90ffe8af5abbcbc1b72665ebf0d9365be26b45d87f40014  output/Jasmine-arm64-v1.5.0.apk&lt;/code&gt;&lt;/pre&gt;</content>
+                    </entry></feed>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+
+        val release = (api().latestRelease("1.0.0") as AppResult.Success).data
+
+        // 信息流里的正文不再是空的：标签剥掉、实体解码、每条形一行
+        val notes = release?.notes.orEmpty()
+        assertTrue(notes.contains("新增关于页"))
+        assertTrue(notes.contains("下载报错"))
+        assertTrue(notes.contains("相比 v1.4.0 的改动"))
+        assertTrue("should not keep html tags", !notes.contains("<li>"))
+        // 末尾的校验和段落属于网页上的核对信息，界面上不显示
+        assertTrue("should drop checksum section", !notes.contains("SHA-256"))
+        assertTrue("should drop checksum value", !notes.contains("397ed16695d0e2fe"))
+        assertEquals("Jasmine v1.5.0", release?.title)
+        assertEquals("v1.5.0", release?.tagName)
     }
 }

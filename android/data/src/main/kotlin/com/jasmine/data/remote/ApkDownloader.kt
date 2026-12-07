@@ -69,18 +69,20 @@ class ApkDownloader(
 
                 val size = partial.length()
                 if (expectedSizeBytes != null && size != expectedSizeBytes) {
-                    throw IOException("下载不完整：得到 $size 字节，期望 $expectedSizeBytes 字节")
+                    throw DownloadIntegrityException(
+                        "下载不完整：得到 $size 字节，期望 $expectedSizeBytes 字节",
+                    )
                 }
                 val actualSha = digest.digest().toHex()
                 if (!expectedSha256.isNullOrBlank() &&
                     !actualSha.equals(expectedSha256, ignoreCase = true)
                 ) {
-                    throw IOException("安装包校验失败：SHA-256 不匹配")
+                    throw DownloadIntegrityException("安装包校验失败：SHA-256 不匹配")
                 }
 
                 if (target.exists()) target.delete()
                 if (!partial.renameTo(target)) {
-                    throw IOException("无法保存安装包到 ${target.absolutePath}")
+                    throw DownloadStorageException("无法保存安装包到 ${target.absolutePath}")
                 }
                 target
             })
@@ -140,13 +142,29 @@ object UpdateFiles {
     }
 }
 
-/** 下载时的网络错误映射，与列表接口保持同一套口径。 */
+/**
+ * 下载时的网络错误映射，与列表接口保持同一套口径。
+ *
+ * 下载特有的失败单独分类，别都归成「网络问题」——校验不匹配与写盘失败，
+ * 用户和排查者看到的应该是不同的原因。
+ */
 internal fun Throwable.toDownloadError(): AppError = when (this) {
     is HttpStatusException -> when (statusCode) {
         429 -> AppError.Network(NetworkKind.RATE_LIMITED, 429)
         in 500..599 -> AppError.Network(NetworkKind.SERVER_ERROR, statusCode)
         else -> AppError.Network(NetworkKind.CLIENT_ERROR, statusCode)
     }
+    // 大小或校验值对不上：内容确实是坏的，不是「网不好，重试一下」
+    is DownloadIntegrityException -> AppError.Business(code = "UPDATE_INTEGRITY", message = message)
+    // 写不进缓存：多半是空间不够
+    is DownloadStorageException -> AppError.Business(code = "UPDATE_STORAGE", message = message)
+    is java.net.SocketTimeoutException -> AppError.Network(NetworkKind.TIMEOUT)
     is IOException -> AppError.Network(NetworkKind.CONNECTION_FAILURE)
     else -> AppError.Unknown
 }
+
+/** 下到的内容与预期不符（大小或 SHA-256）。 */
+internal class DownloadIntegrityException(message: String) : IOException(message)
+
+/** 安装包写不到本地（空间不足、目录不可写）。 */
+internal class DownloadStorageException(message: String) : IOException(message)

@@ -184,10 +184,11 @@ class GitHubReleaseApiImpl @Inject constructor(
     }
 
     /**
-     * 走信息流：只有 tag 与发布页，说明留空。
+     * 走信息流：tag、发布页、以及正文都在里面。
      *
-     * 安装包地址按发布工作流的固定命名拼出来（tag 形如 `v1.0.1`），
-     * 读不到校验值就只核大小，仍然能在应用内下载安装。
+     * `.atom` 的 `content` 是转义过的 HTML（发布说明原文），所以这里剥掉标签按纯文本给出——
+     * 界面上那一块本来就是按纯文本渲染的。安装包地址按发布工作流的固定命名拼出来
+     * （tag 形如 `v1.0.1`），读不到校验值就只核大小，仍然能在应用内下载安装。
      */
     private fun fetchFromFeed(currentVersion: String): AppResult<RemoteRelease?> =
         safeCall(errorMapper::map) {
@@ -199,21 +200,60 @@ class GitHubReleaseApiImpl @Inject constructor(
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw HttpStatusException(response.code)
 
-                val releaseUrl = RELEASE_TAG_LINK.find(response.body.string())
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?: throw IllegalStateException("GitHub 发布信息流里没有 release 链接")
-                val tag = releaseUrl.substringAfter("/releases/tag/")
+                val feed = response.body.string()
+                val entry = FEED_ENTRY.find(feed)?.groupValues?.getOrNull(1)
+                    ?: throw IllegalStateException("GitHub 发布信息流里没有 entry")
+                val tag = FEED_ENTRY_ID.find(entry)?.groupValues?.getOrNull(1)
+                    ?: FEED_RELEASE_LINK.find(entry)?.groupValues?.getOrNull(1)
+                        ?.substringAfter("/releases/tag/")
+                    ?: throw IllegalStateException("GitHub 发布信息流里没有发布编号")
+
+                val content = FEED_CONTENT.find(entry)?.groupValues?.getOrNull(1).orEmpty()
                 RemoteRelease(
                     tagName = tag,
-                    title = tag,
-                    notes = "",
-                    pageUrl = releaseUrl,
+                    title = FEED_TITLE.find(entry)?.groupValues?.getOrNull(1)?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: tag,
+                    notes = content.toPlainText(),
+                    pageUrl = "${endpoints.repoUrl}/releases/tag/$tag",
                     apkUrl = "${endpoints.repoUrl}/releases/download/$tag/" +
                         "${endpoints.apkAssetPrefix}$tag.apk",
                 )
             }
         }
+
+    /**
+     * 把 Atom 里那段 HTML 变成能直接读的纯文本。
+     *
+     * 必须先解码实体再剥标签：信息流里的正文是 `&lt;h2&gt;` 这种转义形式，
+     * 顺序反过来就剥不到标签，会在界面上露出 `<h2>` 字样。
+     * 只做四件事：实体解码、块级标签换成换行、其余标签去掉、切掉末尾的校验和。
+     */
+    private fun String.toPlainText(): String {
+        if (isBlank()) return ""
+        return replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+            .replace(BR_TAG, "\n")
+            .replace(BLOCK_END_TAG, "\n")
+            .replace(ANY_TAG, "")
+            .replace(BLANK_LINES, "\n\n")
+            .withoutChecksum()
+            .trim()
+    }
+
+    /**
+     * 切掉正文末尾的校验和段落。
+     *
+     * 发布工作流会把 `SHA-256` 小标题和摘要附在正文最后，方便在网页上核对安装包；
+     * 手机上那一长串哈希既读不了也复制不走，所以从这里整段截掉，说明只留改了什么。
+     */
+    private fun String.withoutChecksum(): String {
+        val start = CHECKSUM_SECTION.find(this)?.range?.first ?: return this
+        return substring(0, start)
+    }
 
     private fun userAgent(currentVersion: String): String =
         "$USER_AGENT_PREFIX${currentVersion.ifBlank { "unknown" }}"
@@ -240,5 +280,28 @@ class GitHubReleaseApiImpl @Inject constructor(
         const val BLIND_BACKOFF_MILLIS = 10 * 60_000L
 
         val RELEASE_TAG_LINK = Regex("<link[^>]+href=\"([^\"]+/releases/tag/[^\"]+)\"")
+
+        // Atom 信息流的结构：取第一条 entry，再从里面取编号、标题与正文
+        val FEED_ENTRY = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL)
+        // 真实格式是 tag:github.com,2008:Repository/1484574921/v1.0.3；也兼容 .../releases/tag/v1.0.3
+        val FEED_ENTRY_ID = Regex("<id>[^<]*[/:,](v[0-9][^<]*)</id>")
+        val FEED_RELEASE_LINK = Regex("<link[^>]+href=\"([^\"]+/releases/tag/[^\"]+)\"")
+        val FEED_TITLE = Regex("<title>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
+        val FEED_CONTENT = Regex(
+            "<content[^>]*>(.*?)</content>",
+            setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+
+        // 纯文本化用：换行标签、块级标签结尾、其余标签、连续空行
+        val BR_TAG = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+        val BLOCK_END_TAG = Regex("</(p|li|h\\d|div|tr)>", RegexOption.IGNORE_CASE)
+        val ANY_TAG = Regex("<[^>]+>")
+        val BLANK_LINES = Regex("\n{3,}")
+
+        // 正文末尾的校验和段落：单独一行的 SHA-256 小标题，连同后面的摘要一起切掉
+        val CHECKSUM_SECTION = Regex(
+            "^\\s*\\**\\s*SHA-256\\s*\\**\\s*$",
+            setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE),
+        )
     }
 }
