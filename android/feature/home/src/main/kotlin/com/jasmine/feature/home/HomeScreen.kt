@@ -56,6 +56,7 @@ internal fun HomeScreen(
         },
         onCheckForUpdate = { viewModel.onEvent(HomeUiEvent.CheckForUpdate) },
         onDownloadUpdate = { viewModel.onEvent(HomeUiEvent.DownloadUpdate) },
+        onCancelUpdateDownload = { viewModel.onEvent(HomeUiEvent.CancelUpdateDownload) },
         onInstallUpdate = { path -> viewModel.onEvent(HomeUiEvent.InstallUpdate(path)) },
         onClearConversation = { viewModel.onEvent(HomeUiEvent.ClearConversation) },
         onDismissError = { viewModel.onEvent(HomeUiEvent.DismissError) },

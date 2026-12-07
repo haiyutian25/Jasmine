@@ -53,6 +53,7 @@ class HomeScreenContentTest {
         onSelectLanguage: (AppLanguage) -> Unit = {},
         onCheckForUpdate: () -> Unit = {},
         onDownloadUpdate: () -> Unit = {},
+        onCancelUpdateDownload: () -> Unit = {},
         onInstallUpdate: (String) -> Unit = {},
         onDismissSettings: () -> Unit = {},
     ) {
@@ -69,6 +70,7 @@ class HomeScreenContentTest {
                     onSelectAppLanguage = onSelectLanguage,
                     onCheckForUpdate = onCheckForUpdate,
                     onDownloadUpdate = onDownloadUpdate,
+                    onCancelUpdateDownload = onCancelUpdateDownload,
                     onInstallUpdate = onInstallUpdate,
                     onClearConversation = {},
                     onDismissError = {},
@@ -156,6 +158,7 @@ class HomeScreenContentTest {
                         onSelectAppLanguage = {},
                         onCheckForUpdate = {},
                         onDownloadUpdate = {},
+                        onCancelUpdateDownload = {},
                         onInstallUpdate = {},
                         onClearConversation = {},
                         onDismissError = {},
@@ -199,6 +202,7 @@ class HomeScreenContentTest {
                         onSelectAppLanguage = {},
                         onCheckForUpdate = {},
                         onDownloadUpdate = {},
+                        onCancelUpdateDownload = {},
                         onInstallUpdate = {},
                         onClearConversation = {},
                         onDismissError = {},
@@ -263,6 +267,7 @@ class HomeScreenContentTest {
                     onSelectAppLanguage = {},
                     onCheckForUpdate = {},
                     onDownloadUpdate = { downloaded = true },
+                    onCancelUpdateDownload = {},
                     onInstallUpdate = {},
                     onClearConversation = {},
                     onDismissError = {},
@@ -310,6 +315,7 @@ class HomeScreenContentTest {
                     onSelectAppLanguage = {},
                     onCheckForUpdate = {},
                     onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
                     onInstallUpdate = { installedPath = it },
                     onClearConversation = {},
                     onDismissError = {},
@@ -336,6 +342,52 @@ class HomeScreenContentTest {
         composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
         composeRule.onNodeWithText("已是最新版本").assertIsDisplayed()
         composeRule.onNodeWithText("立即检查").assertIsDisplayed()
+    }
+
+    @Test
+    fun downloadingCanBeCancelled() {
+        val info = com.jasmine.domain.model.AppUpdateInfo(
+            currentVersion = "1.0.0",
+            latestVersion = "1.2.0",
+            releaseTitle = "1.2.0",
+            releaseNotes = "",
+            releaseUrl = "https://github.com/haiyutian25/Jasmine/releases/tag/v1.2.0",
+            apkUrl = "https://example.com/Jasmine-arm64-v1.2.0.apk",
+        )
+        var cancelled = false
+        composeRule.setContent {
+            JasmineTheme {
+                HomeScreenContent(
+                    state = HomeUiState(
+                        isSettingsOpen = true,
+                        currentVersion = "1.0.0",
+                        updateCheck = UpdateCheckUi.Available(info),
+                        updateInstall = UpdateInstallUi.Downloading(512, 1024),
+                    ),
+                    onSend = {},
+                    onSaveSettings = { _, _, _ -> },
+                    onOpenSettings = {},
+                    onDismissSettings = {},
+                    onSelectNavigationStyle = {},
+                    onSelectAppTheme = {},
+                    onSelectAppLanguage = {},
+                    onCheckForUpdate = {},
+                    onDownloadUpdate = {},
+                    onCancelUpdateDownload = { cancelled = true },
+                    onInstallUpdate = {},
+                    onClearConversation = {},
+                    onDismissError = {},
+                    onRecoverBlockedActions = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        // 下载中能看到进度与取消，而且取消真的接上了
+        composeRule.onNodeWithText("正在下载 50%").assertIsDisplayed()
+        composeRule.onNodeWithText("取消下载").performClick()
+
+        assertTrue(cancelled)
     }
 
     @Test
@@ -431,6 +483,7 @@ class HomeScreenContentEnglishLocaleTest {
                     onSelectAppLanguage = {},
                     onCheckForUpdate = {},
                     onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
                     onInstallUpdate = {},
                     onClearConversation = {},
                     onDismissError = {},

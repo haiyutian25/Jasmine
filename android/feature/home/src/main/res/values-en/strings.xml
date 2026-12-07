@@ -20,6 +20,7 @@
     <string name="settings_update_open_release">Open release page</string>
     <string name="settings_update_download">Download update</string>
     <string name="settings_update_downloading">Downloading</string>
+    <string name="settings_update_cancel">Cancel download</string>
     <string name="settings_update_install">Install now</string>
     <string name="settings_update_progress">Downloading %1$d%%</string>
     <string name="settings_update_progress_unknown">%1$.1f MB downloaded</string>

@@ -11,67 +11,91 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 
 /**
  * 把发布附带的安装包下载到给定目录。
  *
  * 边下边写，不把整个 APK 读进内存；下完先核大小、再核 SHA-256，
  * 任一项对不上就删掉文件并报错——半截或被换过的包不能交给安装器。
+ *
+ * 取消（协程被 cancel）同样会删掉没下完的文件：用户点「取消」之后，
+ * 缓存里不该留着一个下次会被误当成完整包的残片。
  */
 class ApkDownloader(
     private val client: OkHttpClient,
     private val directory: File,
     private val errorMapper: (Exception) -> AppError,
 ) {
-    fun download(
+    suspend fun download(
         url: String,
         fileName: String,
         expectedSizeBytes: Long?,
         expectedSha256: String?,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
-    ): AppResult<File> = safeCall(errorMapper) {
+    ): AppResult<File> {
         directory.mkdirs()
         val target = File(directory, fileName)
         val partial = File(directory, "$fileName.part")
         if (partial.exists()) partial.delete()
 
+        // 下载用单独的客户端：共用的那个 callTimeout 只有 20 秒，十几兆的包在慢网下会被它掐断
+        val downloadClient = client.newBuilder()
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .readTimeout(DOWNLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).get().build()
-        // 摘要跟着这一轮下载走，跨 over use 作用域，所以建在外面
-        val digest = MessageDigest.getInstance(SHA_256)
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw HttpStatusException(response.code)
-            val body = response.body
-            val total = body.contentLength().takeIf { it > 0 } ?: expectedSizeBytes
-            body.byteStream().use { input ->
-                partial.outputStream().use { output ->
-                    copyCounting(input = input, output = output, digest = digest) { read ->
-                        onProgress(read, total)
+        val call = downloadClient.newCall(request)
+
+        try {
+            // safeCall 会把异常收成 Failure，所以「失败要删文件」得看返回值，不能只靠 catch
+            val result = safeCall(mapError = errorMapper, block = {
+                val digest = MessageDigest.getInstance(SHA_256)
+                call.execute().use { response ->
+                    if (!response.isSuccessful) throw HttpStatusException(response.code)
+                    val body = response.body
+                    val total = body.contentLength().takeIf { it > 0 } ?: expectedSizeBytes
+                    body.byteStream().use { input ->
+                        partial.outputStream().use { output ->
+                            copyCounting(input = input, output = output, digest = digest) { read ->
+                                onProgress(read, total)
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        val size = partial.length()
-        if (expectedSizeBytes != null && size != expectedSizeBytes) {
-            partial.delete()
-            throw IOException("下载不完整：得到 $size 字节，期望 $expectedSizeBytes 字节")
-        }
-        val actualSha = digest.digest().toHex()
-        if (!expectedSha256.isNullOrBlank() && !actualSha.equals(expectedSha256, ignoreCase = true)) {
-            partial.delete()
-            throw IOException("安装包校验失败：SHA-256 不匹配")
-        }
+                val size = partial.length()
+                if (expectedSizeBytes != null && size != expectedSizeBytes) {
+                    throw IOException("下载不完整：得到 $size 字节，期望 $expectedSizeBytes 字节")
+                }
+                val actualSha = digest.digest().toHex()
+                if (!expectedSha256.isNullOrBlank() &&
+                    !actualSha.equals(expectedSha256, ignoreCase = true)
+                ) {
+                    throw IOException("安装包校验失败：SHA-256 不匹配")
+                }
 
-        if (target.exists()) target.delete()
-        if (!partial.renameTo(target)) {
+                if (target.exists()) target.delete()
+                if (!partial.renameTo(target)) {
+                    throw IOException("无法保存安装包到 ${target.absolutePath}")
+                }
+                target
+            })
+            if (result is AppResult.Failure) partial.delete()
+            return result
+        } catch (cancelled: CancellationException) {
+            // 用户取消：中止请求并丢掉半截文件，别留下下次会被复用的残片
+            call.cancel()
             partial.delete()
-            throw IOException("无法保存安装包到 ${target.absolutePath}")
+            throw cancelled
         }
-        target
     }
 
-    /** 分块搬运，同时喂给摘要与进度回调。 */
-    private fun copyCounting(
+    /** 分块搬运，同时喂给摘要与进度回调；每块之前检查协程是否已被取消。 */
+    private suspend fun copyCounting(
         input: InputStream,
         output: OutputStream,
         digest: MessageDigest,
@@ -80,6 +104,7 @@ class ApkDownloader(
         val buffer = ByteArray(BUFFER_BYTES)
         var read = 0L
         while (true) {
+            coroutineContext.ensureActive()
             val count = input.read(buffer)
             if (count < 0) break
             output.write(buffer, 0, count)
@@ -96,6 +121,22 @@ class ApkDownloader(
         private const val BUFFER_BYTES = 64 * 1024
         private const val SHA_256 = "SHA-256"
         private const val USER_AGENT = "Jasmine/update"
+
+        /** 单次读超时；下载不设总时长上限，十几兆的包在慢网上可能要几分钟。 */
+        private const val DOWNLOAD_TIMEOUT_SECONDS = 60L
+    }
+}
+
+/** 一个目录里装过的安装包，安装完或取消之后顺手清掉。 */
+object UpdateFiles {
+    /**
+     * 删掉缓存里所有安装包。
+     *
+     * 安装完成后调用：系统已经把包装进「下载/安装」流程，缓存里这份可以扔了；
+     * 部分机型不会自己清理，留着只会一直占十几兆。
+     */
+    fun clear(directory: File) {
+        directory.listFiles()?.forEach { file -> file.delete() }
     }
 }
 

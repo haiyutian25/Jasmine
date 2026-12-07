@@ -78,6 +78,8 @@ internal sealed interface HomeUiEvent {
     data class SetAppLanguage(val language: AppLanguage) : HomeUiEvent
     data object CheckForUpdate : HomeUiEvent
     data object DownloadUpdate : HomeUiEvent
+    /** 取消正在进行的下载；半截文件由下载器一并删掉。 */
+    data object CancelUpdateDownload : HomeUiEvent
     data class InstallUpdate(val path: String) : HomeUiEvent
     data object ClearConversation : HomeUiEvent
     data object DismissError : HomeUiEvent

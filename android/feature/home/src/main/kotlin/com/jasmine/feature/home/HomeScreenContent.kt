@@ -124,6 +124,7 @@ internal fun HomeScreenContent(
     onSelectAppLanguage: (AppLanguage) -> Unit,
     onCheckForUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
     onInstallUpdate: (String) -> Unit,
     onClearConversation: () -> Unit,
     onDismissError: () -> Unit,
@@ -154,6 +155,7 @@ internal fun HomeScreenContent(
             onSelectAppLanguage = onSelectAppLanguage,
             onCheckForUpdate = onCheckForUpdate,
             onDownloadUpdate = onDownloadUpdate,
+            onCancelUpdateDownload = onCancelUpdateDownload,
             onInstallUpdate = onInstallUpdate,
             onDismissError = onDismissError,
         )
@@ -566,6 +568,7 @@ private fun HomeContentPreview() {
             onSelectAppLanguage = {},
             onCheckForUpdate = {},
             onDownloadUpdate = {},
+            onCancelUpdateDownload = {},
             onInstallUpdate = {},
             onClearConversation = {},
             onDismissError = {},

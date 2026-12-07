@@ -28,4 +28,7 @@ class CheckForUpdateUseCase @Inject constructor(
         info: AppUpdateInfo,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     ): AppResult<String> = repository.downloadApk(info = info, onProgress = onProgress)
+
+    /** 安装流程接管后清掉缓存里的安装包。 */
+    fun clearDownloadedApks() = repository.clearDownloadedApks()
 }

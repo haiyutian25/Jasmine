@@ -74,6 +74,7 @@
 :data:src/main/kotlin/com/jasmine/data/local/LocalErrorMapper.kt: class LocalErrorMapper @Inject constructor( private val logger: Logger, )
 :data:src/main/kotlin/com/jasmine/data/local/OutboxDao.kt: interface OutboxDao
 :data:src/main/kotlin/com/jasmine/data/remote/ApkDownloader.kt: class ApkDownloader( private val client: OkHttpClient, private val directory: File, private val errorMapper: (Exception) -> AppError, )
+:data:src/main/kotlin/com/jasmine/data/remote/ApkDownloader.kt: object UpdateFiles
 :data:src/main/kotlin/com/jasmine/data/remote/DemoAuthDataSource.kt: data class AuthDto(val accountId: String, val token: String)
 :data:src/main/kotlin/com/jasmine/data/remote/DemoAuthDataSource.kt: class DemoAuthDataSource @Inject constructor( private val errorMapper: RemoteErrorMapper, )
 :data:src/main/kotlin/com/jasmine/data/remote/DemoTokenRefreshHandler.kt: class DemoTokenRefreshHandler @Inject constructor( @RefreshClient private val refreshClient: OkHttpClient, @ItemBaseUrl private val baseUrl: String, @IoDispatcher private val ioDispatcher: CoroutineDispatcher, private val remoteErrorMapper: RemoteErrorMapper, private val sessionRepository: SessionRepositoryImpl, ) : TokenRefreshHandler
@@ -91,7 +92,7 @@
 :data:src/main/kotlin/com/jasmine/data/remote/RemoteErrorMapper.kt: class RemoteErrorMapper @Inject constructor( private val logger: Logger, )
 :data:src/main/kotlin/com/jasmine/data/repository/AccountCleanup.kt: class AccountCleanup @Inject constructor( private val workManager: WorkManager, private val itemDao: ItemDao, private val outboxDao: OutboxDao, private val localErrorMapper: LocalErrorMapper, )
 :data:src/main/kotlin/com/jasmine/data/repository/AppLanguageRepositoryImpl.kt: class AppLanguageRepositoryImpl @Inject constructor() : AppLanguageRepository
-:data:src/main/kotlin/com/jasmine/data/repository/AppUpdateRepositoryImpl.kt: class AppUpdateRepositoryImpl @Inject constructor( @param:ApplicationContext private val context: Context, private val releaseApi: GitHubReleaseApi, @PublicClient private val client: OkHttpClient, ) : AppUpdateRepository
+:data:src/main/kotlin/com/jasmine/data/repository/AppUpdateRepositoryImpl.kt: class AppUpdateRepositoryImpl @Inject constructor( @param:ApplicationContext private val context: Context, private val releaseApi: GitHubReleaseApi, @PublicClient private val client: OkHttpClient, @IoDispatcher private val ioDispatcher: CoroutineDispatcher, ) : AppUpdateRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ChatRepositoryImpl.kt: class ChatRepositoryImpl @Inject constructor( private val chatApi: ChatApi, private val chatSettings: ChatSettingsRepository, ) : ChatRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ChatSettingsRepositoryImpl.kt: class ChatSettingsRepositoryImpl @Inject constructor( private val dataStore: DataStore<Preferences>, @ApplicationScope scope: CoroutineScope, private val localErrorMapper: LocalErrorMapper, private val logger: Logger, ) : ChatSettingsRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ItemRepositoryImpl.kt: class ItemRepositoryImpl @Inject constructor( private val itemApi: ItemApi, private val itemDao: ItemDao, private val outboxDao: OutboxDao, private val sessionRepository: SessionRepository, private val localErrorMapper: LocalErrorMapper, ) : ItemRepository

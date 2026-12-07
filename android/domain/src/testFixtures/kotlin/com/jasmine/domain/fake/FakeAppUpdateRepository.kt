@@ -24,7 +24,14 @@ class FakeAppUpdateRepository(
     /** 每次下载收到的进度回调，测试可以断言进度被转发了。 */
     var downloadProgress = mutableListOf<Pair<Long, Long?>>()
 
+    var clearedApks = 0
+        private set
+
     override fun currentVersionName(): String = currentVersion
+
+    override fun clearDownloadedApks() {
+        clearedApks++
+    }
 
     override suspend fun checkUpdate(currentVersionName: String): AppResult<AppUpdateInfo> {
         checks++

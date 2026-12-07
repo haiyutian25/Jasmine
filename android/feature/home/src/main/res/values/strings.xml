@@ -20,6 +20,7 @@
     <string name="settings_update_open_release">打开发布页</string>
     <string name="settings_update_download">下载更新</string>
     <string name="settings_update_downloading">正在下载</string>
+    <string name="settings_update_cancel">取消下载</string>
     <string name="settings_update_install">立即安装</string>
     <string name="settings_update_progress">正在下载 %1$d%%</string>
     <string name="settings_update_progress_unknown">已下载 %1$.1f MB</string>

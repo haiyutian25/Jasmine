@@ -31,4 +31,11 @@ interface AppUpdateRepository {
         info: AppUpdateInfo,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     ): AppResult<String>
+
+    /**
+     * 清掉下过的安装包。
+     *
+     * 安装流程接管之后调用：部分机型不会自己清理缓存里那份，留着只会一直占空间。
+     */
+    fun clearDownloadedApks()
 }

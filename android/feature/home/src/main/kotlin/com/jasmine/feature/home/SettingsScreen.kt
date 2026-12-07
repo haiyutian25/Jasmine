@@ -90,6 +90,7 @@ internal fun SettingsRoute(
     onSelectAppLanguage: (AppLanguage) -> Unit,
     onCheckForUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
     onInstallUpdate: (String) -> Unit,
     onDismissError: () -> Unit,
 ) {
@@ -138,6 +139,7 @@ internal fun SettingsRoute(
                         currentVersion = state.currentVersion,
                         onCheck = onCheckForUpdate,
                         onDownload = onDownloadUpdate,
+                        onCancelDownload = onCancelUpdateDownload,
                         onInstall = onInstallUpdate,
                     )
                 }
@@ -619,6 +621,7 @@ private fun UpdatePage(
     currentVersion: String,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
     onInstall: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -691,7 +694,7 @@ private fun UpdatePage(
                 }
             }
 
-            // 下载进度：只有真的在下载时才出现
+            // 下载进度：只有真的在下载时才出现，旁边配一个能真的停下来的取消按钮
             if (install is UpdateInstallUi.Downloading) {
                 Text(
                     text = install.progressText(),
@@ -706,6 +709,12 @@ private fun UpdatePage(
                     )
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                TextButton(
+                    onClick = onCancelDownload,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.settings_update_cancel))
                 }
             }
             if (install is UpdateInstallUi.Failed) {

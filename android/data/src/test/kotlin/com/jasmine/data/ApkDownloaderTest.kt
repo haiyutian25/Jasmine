@@ -13,6 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.security.MessageDigest
@@ -26,12 +30,12 @@ class ApkDownloaderTest {
     private val payload = ByteArray(4096) { index -> (index % 251).toByte() }
 
     @Before
-    fun startServer() {
+    fun startServer() = runTest {
         server.start()
     }
 
     @After
-    fun stopServer() {
+    fun stopServer() = runTest {
         server.close()
     }
 
@@ -45,7 +49,7 @@ class ApkDownloaderTest {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test
-    fun verifiedApkIsSaved() {
+    fun verifiedApkIsSaved() = runTest {
         server.enqueue(MockResponse.Builder().body(okio.Buffer().write(payload)).build())
         var lastProgress = 0L
 
@@ -64,7 +68,7 @@ class ApkDownloaderTest {
     }
 
     @Test
-    fun sizeMismatchDeletesTheFile() {
+    fun sizeMismatchDeletesTheFile() = runTest {
         server.enqueue(MockResponse.Builder().body(okio.Buffer().write(payload)).build())
         val directory = folder.newFolder("updates")
 
@@ -85,7 +89,7 @@ class ApkDownloaderTest {
     }
 
     @Test
-    fun checksumMismatchDeletesTheFile() {
+    fun checksumMismatchDeletesTheFile() = runTest {
         server.enqueue(MockResponse.Builder().body(okio.Buffer().write(payload)).build())
         val directory = folder.newFolder("updates")
 
@@ -106,7 +110,7 @@ class ApkDownloaderTest {
     }
 
     @Test
-    fun serverErrorIsMappedToNetworkFailure() {
+    fun serverErrorIsMappedToNetworkFailure() = runTest {
         server.enqueue(MockResponse.Builder().code(500).build())
 
         val result = downloader().download(
@@ -121,5 +125,35 @@ class ApkDownloaderTest {
             AppResult.Failure(AppError.Network(NetworkKind.SERVER_ERROR, 500)),
             result,
         )
+    }
+
+    @Test
+    fun cancellingTheJobDeletesThePartialFile() = runBlocking {
+        // 大一点的响应体，保证取消时还在搬运途中
+        val big = ByteArray(4 * 1024 * 1024) { (it % 251).toByte() }
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(big)).build())
+        val directory = folder.newFolder("updates")
+        val downloader = ApkDownloader(
+            client = OkHttpClient(),
+            directory = directory,
+            errorMapper = { error -> error.toDownloadError() },
+        )
+
+        val started = java.util.concurrent.CountDownLatch(1)
+        val job = launch(Dispatchers.IO) {
+            downloader.download(
+                url = server.url("/app.apk").toString(),
+                fileName = "app.apk",
+                expectedSizeBytes = null,
+                expectedSha256 = null,
+                onProgress = { _, _ -> started.countDown() },
+            )
+        }
+        // 等第一块数据真的落下来，再取消，确保取消发生在搬运途中
+        assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        job.cancel()
+        job.join()
+
+        assertTrue(directory.listFiles().isNullOrEmpty())
     }
 }

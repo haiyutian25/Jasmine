@@ -21,6 +21,7 @@ import com.jasmine.domain.repository.UiPreferencesRepository
 import com.jasmine.domain.usecase.CheckForUpdateUseCase
 import com.jasmine.domain.usecase.SendMessageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,9 @@ internal class HomeViewModel @Inject constructor(
     val pendingInstall = MutableStateFlow<String?>(null)
 
     init {
+        // 上次留下的安装包在这里清掉：安装器读完就不会再用它了，留着只会一直占空间。
+        // 放在 ViewModel 初始化而不是安装之后立刻删，避免安装器还没解析完文件就没了。
+        checkForUpdateUseCase.clearDownloadedApks()
         // 语言由系统按应用保存，没有 Flow：启动时读一次，切换时 Activity 会重建
         dispatch(HomeMutation.AppLanguageLoaded(appLanguageRepository.current()))
         viewModelScope.launch {
@@ -93,6 +97,7 @@ internal class HomeViewModel @Inject constructor(
             is HomeUiEvent.SetAppLanguage -> saveAppLanguage(event.language)
             HomeUiEvent.CheckForUpdate -> checkForUpdate()
             HomeUiEvent.DownloadUpdate -> downloadUpdate()
+            HomeUiEvent.CancelUpdateDownload -> cancelDownload()
             is HomeUiEvent.InstallUpdate -> installUpdate(event.path)
             HomeUiEvent.ClearConversation -> clearConversation()
             HomeUiEvent.DismissError -> dispatch(HomeMutation.ErrorCleared)
@@ -145,6 +150,8 @@ internal class HomeViewModel @Inject constructor(
     /** 查一次更新：结果分「已是最新」「有新版本」「失败」三档，失败留在页面上可重试。 */
     private fun checkForUpdate() {
         if (updateJob?.isActive == true) return
+        // 每次开始检查前清一次旧安装包：上一个版本的包留着没用，也不能让它在安装器读的时候消失
+        checkForUpdateUseCase.clearDownloadedApks()
         dispatch(HomeMutation.UpdateCheckStarted)
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             when (val result = checkForUpdateUseCase()) {
@@ -162,16 +169,33 @@ internal class HomeViewModel @Inject constructor(
         val info = (uiState.value.updateCheck as? UpdateCheckUi.Available)?.info ?: return
         dispatch(HomeMutation.UpdateDownloadStarted)
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            val result = checkForUpdateUseCase.download(info) { downloaded, total ->
-                dispatch(HomeMutation.UpdateDownloadProgress(downloaded, total))
-            }
-            when (result) {
-                is AppResult.Success -> dispatch(HomeMutation.UpdateDownloadSucceeded(result.data))
-                is AppResult.Failure -> dispatch(HomeMutation.UpdateDownloadFailed(result.error))
+            try {
+                val result = checkForUpdateUseCase.download(info) { downloaded, total ->
+                    dispatch(HomeMutation.UpdateDownloadProgress(downloaded, total))
+                }
+                when (result) {
+                    is AppResult.Success -> dispatch(HomeMutation.UpdateDownloadSucceeded(result.data))
+                    is AppResult.Failure -> dispatch(HomeMutation.UpdateDownloadFailed(result.error))
+                }
+            } catch (cancelled: CancellationException) {
+                // 用户取消：下载器已删掉半截文件，这里只把界面收回可下载状态
+                dispatch(HomeMutation.UpdateDownloadCancelled)
+                throw cancelled
             }
         }
         downloadJob = job
         job.start()
+    }
+
+    /**
+     * 取消下载：直接取消协程，下载器会把半截文件删掉并把状态归位。
+     *
+     * 不在这里手动改状态——取消是异步收尾的，等下载协程的 finally 统一处理，
+     * 免得界面先回到「可下载」而后台还在写盘。
+     */
+    private fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
     }
 
     /**
@@ -184,9 +208,15 @@ internal class HomeViewModel @Inject constructor(
         pendingInstall.value = path
     }
 
-    /** 界面处理完安装请求后清空，避免旋屏时重复拉起安装器。 */
+    /**
+     * 界面处理完安装请求后清空，避免旋屏时重复拉起安装器。
+     *
+     * 这里**不删**安装包：安装器才刚拿到 content:// 地址，文件要等它读完才能删。
+     * 清理留给下次检查更新时的过期清扫，见 [CheckForUpdateUseCase.clearDownloadedApks]。
+     */
     fun onInstallHandled() {
         pendingInstall.value = null
+        dispatch(HomeMutation.UpdateDownloadCancelled)
     }
 
     private fun saveSettings(event: HomeUiEvent.SaveSettings) {

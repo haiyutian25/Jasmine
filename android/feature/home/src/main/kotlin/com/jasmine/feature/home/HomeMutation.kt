@@ -23,6 +23,7 @@ internal sealed interface HomeMutation {
     ) : HomeMutation
     data class UpdateDownloadSucceeded(val path: String) : HomeMutation
     data class UpdateDownloadFailed(val error: AppError) : HomeMutation
+    data object UpdateDownloadCancelled : HomeMutation
     data object SettingsOpened : HomeMutation
     data object SettingsDismissed : HomeMutation
     data object SettingsSaveStarted : HomeMutation
