@@ -1,0 +1,227 @@
+name: Release
+
+# 三种触发方式，都是同一套「读版本号 → 该发就发」的判断：
+#   1. 推到 main：版本号在 libs.versions.toml 里被改过、且还没有对应标签时就发布
+#   2. 推一个 v* 标签：以标签为准（要求与文件里的版本一致）
+#   3. 手动运行：可以顺便把补丁号 +1 再发
+#
+# 版本号只在 android/gradle/libs.versions.toml 维护，App 内的「检查更新」读的是同一份发布。
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "发布前把补丁版本 +1（例如 1.0.1 -> 1.0.2）"
+        type: boolean
+        default: true
+      draft:
+        description: "先建成草稿，不直接公开"
+        type: boolean
+        default: false
+      prerelease:
+        description: "标记为预发布"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# 同一时间只跑一个发布；bump 推回 main 会再触发一次 push，靠 concurrency 串行化
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release APK
+    # 工作流自己 bump 后推回的提交不再触发一轮发布（用 GITHUB_TOKEN 推的提交本来也不会触发，
+    # 这里额外挡一次，避免换成 PAT 之后重复发布）
+    if: >-
+      github.event_name != 'push' ||
+      !startsWith(github.event.head_commit.message, 'chore: 发布')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # 生成变更日志要读上一个标签，必须有完整历史
+          fetch-depth: 0
+          # 下面会用工作流自带的 token 推提交和标签，需要它随检出保留
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Resolve version and decide whether to release
+        id: version
+        run: |
+          set -euo pipefail
+          CATALOG=android/gradle/libs.versions.toml
+          VERSION=$(grep -E '^appVersionName *=' "$CATALOG" | sed -E 's/.*"([^"]+)".*/\1/')
+          CODE=$(grep -E '^appVersionCode *=' "$CATALOG" | sed -E 's/.*"([^"]+)".*/\1/')
+          BUMP=false
+
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" != "v${VERSION}" ]]; then
+              echo "::error::标签 $TAG 与 libs.versions.toml 里的版本 ${VERSION} 不一致"
+              exit 1
+            fi
+            SHOULD_RELEASE=true
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${{ inputs.bump }}" == "true" ]]; then
+            MAJOR=$(echo "$VERSION" | cut -d. -f1)
+            MINOR=$(echo "$VERSION" | cut -d. -f2)
+            PATCH=$(echo "$VERSION" | cut -d. -f3)
+            VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+            CODE=$((CODE + 1))
+            sed -i -E "s/^appVersionName *= *\"[^\"]*\"/appVersionName = \"${VERSION}\"/" "$CATALOG"
+            sed -i -E "s/^appVersionCode *= *\"[^\"]*\"/appVersionCode = \"${CODE}\"/" "$CATALOG"
+            TAG="v${VERSION}"
+            BUMP=true
+            SHOULD_RELEASE=true
+          else
+            TAG="v${VERSION}"
+            # 推到 main 时：这个版本号已经有标签了就什么都不做，只有刚改过版本号才发布
+            if git rev-parse --quiet --verify "refs/tags/${TAG}" >/dev/null; then
+              echo "版本 ${VERSION} 已经发布过（${TAG} 存在），跳过"
+              SHOULD_RELEASE=false
+            else
+              SHOULD_RELEASE=true
+            fi
+          fi
+
+          {
+            echo "VERSION=${VERSION}"
+            echo "VERSION_CODE=${CODE}"
+            echo "TARGET_TAG=${TAG}"
+            echo "BUMP=${BUMP}"
+            echo "SHOULD_RELEASE=${SHOULD_RELEASE}"
+            # 标签要落在这次构建的代码上；bump 之后会改写成新提交
+            echo "TARGET_SHA=${GITHUB_SHA}"
+          } >> "$GITHUB_ENV"
+
+          echo "### 版本 ${VERSION}（versionCode ${CODE}），标签 ${TAG}，发布 ${SHOULD_RELEASE}" >> "$GITHUB_STEP_SUMMARY"
+
+      # bump 出来的新版本号要留在仓库里，否则下次发布还会从旧号继续加
+      - name: Commit bumped version
+        if: env.SHOULD_RELEASE == 'true' && env.BUMP == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/gradle/libs.versions.toml
+          git commit -m "chore: 发布 ${TARGET_TAG}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "TARGET_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Restore release keystore
+        if: env.SHOULD_RELEASE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${KEYSTORE_BASE64}" ]]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 未配置：仓库 Secrets 里需要放 base64 编码的签名文件"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          if [[ ! -s "$RUNNER_TEMP/release.jks" ]]; then
+            echo "::error::解码出来的签名文件是空的"
+            exit 1
+          fi
+          echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        if: env.SHOULD_RELEASE == 'true'
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for variable in RELEASE_KEYSTORE_FILE RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!variable:-}" ]]; then
+              echo "::error::$variable 未配置"
+              exit 1
+            fi
+          done
+          cd android
+          ./gradlew prCheck :app:assembleRelease --no-daemon
+
+      - name: Name the APK and write its checksum
+        if: env.SHOULD_RELEASE == 'true'
+        run: |
+          set -euo pipefail
+          APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [[ -z "$APK_PATH" ]]; then
+            echo "::error::没有生成 release APK"
+            exit 1
+          fi
+          mkdir -p output
+          # 资产名固定为 Jasmine-arm64-<tag>.apk，便于将来 App 内直接下载时按规则拼地址
+          APK_FILE="output/Jasmine-arm64-${TARGET_TAG}.apk"
+          cp "$APK_PATH" "$APK_FILE"
+          sha256sum "$APK_FILE" > "${APK_FILE}.sha256"
+          {
+            echo "APK_FILE=$APK_FILE"
+            echo "SHA_FILE=${APK_FILE}.sha256"
+          } >> "$GITHUB_ENV"
+
+      - name: Generate release notes
+        if: env.SHOULD_RELEASE == 'true'
+        run: |
+          set -euo pipefail
+          # 上一个正式标签（排除本次要发的那个），拿不到就退回最近 30 条提交
+          PREV_TAG=$(git tag --sort=-version:refname \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | grep -v "^${TARGET_TAG}$" \
+            | head -n 1 || true)
+
+          if [[ -n "$PREV_TAG" ]] && git rev-parse "$PREV_TAG" >/dev/null 2>&1; then
+            LOG=$(git log --pretty=format:"- %s (%h)" "${PREV_TAG}..HEAD")
+          else
+            LOG=$(git log -n 30 --pretty=format:"- %s (%h)")
+          fi
+
+          {
+            echo "## Jasmine ${TARGET_TAG}"
+            echo ""
+            if [[ -n "$PREV_TAG" ]]; then
+              echo "相比 \`${PREV_TAG}\` 的改动"
+              echo ""
+            fi
+            echo "$LOG"
+            echo ""
+            echo "---"
+            echo "**SHA-256**"
+            echo '```'
+            cat "$SHA_FILE"
+            echo '```'
+          } > release_notes.md
+
+      - name: Publish release
+        if: env.SHOULD_RELEASE == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TARGET_TAG }}
+          name: Jasmine ${{ env.TARGET_TAG }}
+          body_path: release_notes.md
+          files: |
+            ${{ env.APK_FILE }}
+            ${{ env.SHA_FILE }}
+          draft: ${{ inputs.draft == true }}
+          prerelease: ${{ inputs.prerelease == true }}
+          make_latest: true
+          # 手动运行要先建标签；bump 时指向 bump 提交，标签不落在旧代码上
+          target_commitish: ${{ env.TARGET_SHA }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -6,6 +6,7 @@ import com.jasmine.core.ui.EffectKind
 import com.jasmine.core.ui.PendingEffect
 import com.jasmine.domain.model.AppLanguage
 import com.jasmine.domain.model.AppTheme
+import com.jasmine.domain.model.AppUpdateInfo
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 import org.junit.Assert.assertEquals
@@ -129,5 +130,60 @@ class HomeReducerTest {
         assertEquals(listOf(action), recovered.pendingEffects)
         assertTrue(recovered.blockedActions.isEmpty())
         assertFalse(recovered.effectRecoveryRequired)
+    }
+
+    @Test
+    fun updateCheckMovesThroughCheckingToAvailable() {
+        val checking = HomeReducer.reduce(HomeUiState(), HomeMutation.UpdateCheckStarted)
+        assertEquals(UpdateCheckUi.Checking, checking.updateCheck)
+
+        val available = HomeReducer.reduce(
+            checking,
+            HomeMutation.UpdateCheckSucceeded(
+                AppUpdateInfo(
+                    currentVersion = "1.0.0",
+                    latestVersion = "1.2.0",
+                    releaseTitle = "1.2.0",
+                    releaseNotes = "",
+                    releaseUrl = "https://example.com/releases/1.2.0",
+                ),
+            ),
+        )
+        assertEquals(
+            UpdateCheckUi.Available(
+                AppUpdateInfo(
+                    currentVersion = "1.0.0",
+                    latestVersion = "1.2.0",
+                    releaseTitle = "1.2.0",
+                    releaseNotes = "",
+                    releaseUrl = "https://example.com/releases/1.2.0",
+                ),
+            ),
+            available.updateCheck,
+        )
+    }
+
+    @Test
+    fun updateCheckWithoutNewerVersionBecomesUpToDate() {
+        val state = HomeReducer.reduce(
+            HomeUiState(),
+            HomeMutation.UpdateCheckSucceeded(
+                AppUpdateInfo(
+                    currentVersion = "1.0.0",
+                    latestVersion = "1.0.0",
+                    releaseTitle = "1.0.0",
+                    releaseNotes = "",
+                    releaseUrl = "",
+                ),
+            ),
+        )
+        assertEquals(UpdateCheckUi.UpToDate, state.updateCheck)
+    }
+
+    @Test
+    fun failedUpdateCheckKeepsErrorForRetry() {
+        val error = AppError.Network(NetworkKind.TIMEOUT)
+        val state = HomeReducer.reduce(HomeUiState(), HomeMutation.UpdateCheckFailed(error))
+        assertEquals(UpdateCheckUi.Failed(error), state.updateCheck)
     }
 }

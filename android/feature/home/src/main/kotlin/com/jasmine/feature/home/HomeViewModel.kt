@@ -18,6 +18,7 @@ import com.jasmine.domain.repository.AppLanguageRepository
 import com.jasmine.domain.repository.ChatRepository
 import com.jasmine.domain.repository.ChatSettingsRepository
 import com.jasmine.domain.repository.UiPreferencesRepository
+import com.jasmine.domain.usecase.CheckForUpdateUseCase
 import com.jasmine.domain.usecase.SendMessageUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
@@ -37,15 +38,19 @@ internal class HomeViewModel @Inject constructor(
     private val uiPreferencesRepository: UiPreferencesRepository,
     private val appLanguageRepository: AppLanguageRepository,
     private val sendMessage: SendMessageUseCase,
+    private val checkForUpdateUseCase: CheckForUpdateUseCase,
     private val logger: Logger,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(HomeUiState())
+    private val _uiState = MutableStateFlow(
+        HomeUiState(currentVersion = checkForUpdateUseCase.currentVersionName()),
+    )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private val effectIds = AtomicLong()
     private var sendJob: Job? = null
     private var settingsJob: Job? = null
     private var resetJob: Job? = null
+    private var updateJob: Job? = null
 
     init {
         // 语言由系统按应用保存，没有 Flow：启动时读一次，切换时 Activity 会重建
@@ -82,6 +87,7 @@ internal class HomeViewModel @Inject constructor(
             is HomeUiEvent.SetNavigationStyle -> saveNavigationStyle(event.style)
             is HomeUiEvent.SetAppTheme -> saveAppTheme(event.theme)
             is HomeUiEvent.SetAppLanguage -> saveAppLanguage(event.language)
+            HomeUiEvent.CheckForUpdate -> checkForUpdate()
             HomeUiEvent.ClearConversation -> clearConversation()
             HomeUiEvent.DismissError -> dispatch(HomeMutation.ErrorCleared)
             HomeUiEvent.RecoverBlockedActions -> dispatch(HomeMutation.BlockedActionsRecovered)
@@ -128,6 +134,20 @@ internal class HomeViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /** 查一次更新：结果分「已是最新」「有新版本」「失败」三档，失败留在页面上可重试。 */
+    private fun checkForUpdate() {
+        if (updateJob?.isActive == true) return
+        dispatch(HomeMutation.UpdateCheckStarted)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            when (val result = checkForUpdateUseCase()) {
+                is AppResult.Success -> dispatch(HomeMutation.UpdateCheckSucceeded(result.data))
+                is AppResult.Failure -> dispatch(HomeMutation.UpdateCheckFailed(result.error))
+            }
+        }
+        updateJob = job
+        job.start()
     }
 
     private fun saveSettings(event: HomeUiEvent.SaveSettings) {

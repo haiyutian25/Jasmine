@@ -7,6 +7,7 @@ import com.jasmine.core.logger.Logger
 import com.jasmine.core.testing.MainDispatcherRule
 import com.jasmine.core.ui.EffectKind
 import com.jasmine.domain.fake.FakeAppLanguageRepository
+import com.jasmine.domain.fake.FakeAppUpdateRepository
 import com.jasmine.domain.fake.FakeChatRepository
 import com.jasmine.domain.fake.FakeChatSettingsRepository
 import com.jasmine.domain.fake.FakeUiPreferencesRepository
@@ -14,6 +15,7 @@ import com.jasmine.domain.model.AppLanguage
 import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
+import com.jasmine.domain.usecase.CheckForUpdateUseCase
 import com.jasmine.domain.usecase.SendMessageUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -180,6 +182,54 @@ class HomeViewModelTest {
         assertEquals(AppLanguage.ENGLISH, viewModel.uiState.value.appLanguage)
     }
 
+    @Test
+    fun currentVersionIsReadAtStartup() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        environment.appUpdate.currentVersion = "2.3.4"
+
+        val viewModel = environment.viewModel()
+
+        assertEquals("2.3.4", viewModel.uiState.value.currentVersion)
+    }
+
+    @Test
+    fun checkForUpdateReportsNewerRelease() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        environment.appUpdate.updateAvailable("1.2.0")
+        val viewModel = environment.viewModel()
+
+        viewModel.onEvent(HomeUiEvent.CheckForUpdate)
+        advanceUntilIdle()
+
+        val check = viewModel.uiState.value.updateCheck
+        assertTrue(check is UpdateCheckUi.Available)
+        assertEquals("1.2.0", (check as UpdateCheckUi.Available).info.latestVersion)
+    }
+
+    @Test
+    fun checkForUpdateWithoutNewerReleaseSaysUpToDate() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        val viewModel = environment.viewModel()
+
+        viewModel.onEvent(HomeUiEvent.CheckForUpdate)
+        advanceUntilIdle()
+
+        assertEquals(UpdateCheckUi.UpToDate, viewModel.uiState.value.updateCheck)
+    }
+
+    @Test
+    fun failedUpdateCheckStaysOnPageForRetry() = runTest(mainRule.dispatcher) {
+        val environment = Environment()
+        val error = AppError.Network(NetworkKind.TIMEOUT)
+        environment.appUpdate.result = AppResult.Failure(error)
+        val viewModel = environment.viewModel()
+
+        viewModel.onEvent(HomeUiEvent.CheckForUpdate)
+        advanceUntilIdle()
+
+        assertEquals(UpdateCheckUi.Failed(error), viewModel.uiState.value.updateCheck)
+    }
+
     private class Environment(configured: Boolean = true) {
         val chat = FakeChatRepository()
         val settings = FakeChatSettingsRepository(
@@ -187,6 +237,7 @@ class HomeViewModelTest {
         )
         val uiPreferences = FakeUiPreferencesRepository()
         val appLanguage = FakeAppLanguageRepository()
+        val appUpdate = FakeAppUpdateRepository()
         val logger = object : Logger {
             override fun warn(message: String) = Unit
             override fun error(message: String, throwable: Throwable?) = Unit
@@ -198,6 +249,7 @@ class HomeViewModelTest {
             uiPreferences,
             appLanguage,
             SendMessageUseCase(chat),
+            CheckForUpdateUseCase(appUpdate),
             logger,
         )
     }

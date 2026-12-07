@@ -3,6 +3,7 @@ package com.jasmine.feature.home
 import com.jasmine.core.common.AppError
 import com.jasmine.domain.model.AppLanguage
 import com.jasmine.domain.model.AppTheme
+import com.jasmine.domain.model.AppUpdateInfo
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 
@@ -12,6 +13,9 @@ internal sealed interface HomeMutation {
     data class NavigationStyleLoaded(val style: NavigationStyle) : HomeMutation
     data class AppThemeLoaded(val theme: AppTheme) : HomeMutation
     data class AppLanguageLoaded(val language: AppLanguage) : HomeMutation
+    data object UpdateCheckStarted : HomeMutation
+    data class UpdateCheckSucceeded(val info: AppUpdateInfo) : HomeMutation
+    data class UpdateCheckFailed(val error: AppError) : HomeMutation
     data object SettingsOpened : HomeMutation
     data object SettingsDismissed : HomeMutation
     data object SettingsSaveStarted : HomeMutation

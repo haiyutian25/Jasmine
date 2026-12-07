@@ -6,6 +6,7 @@ import com.jasmine.core.ui.PendingEffect
 import com.jasmine.core.ui.UiText
 import com.jasmine.domain.model.AppLanguage
 import com.jasmine.domain.model.AppTheme
+import com.jasmine.domain.model.AppUpdateInfo
 import com.jasmine.domain.model.ChatSettings
 import com.jasmine.domain.model.NavigationStyle
 
@@ -19,6 +20,9 @@ internal data class HomeUiState(
     val navigationStyle: NavigationStyle = NavigationStyle.SPRING,
     val appTheme: AppTheme = AppTheme.SYSTEM,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    /** 已安装版本名，检查更新页把它显示出来。 */
+    val currentVersion: String = "",
+    val updateCheck: UpdateCheckUi = UpdateCheckUi.Idle,
     val error: AppError? = null,
     val pendingEffects: List<PendingEffect<HomeUiEffect>> = emptyList(),
     val blockedActions: List<PendingEffect<HomeUiEffect>> = emptyList(),
@@ -26,6 +30,21 @@ internal data class HomeUiState(
 ) {
     val settingsConfigured: Boolean
         get() = settings?.isConfigured == true
+}
+
+/** 检查更新页的四种状态。 */
+internal sealed interface UpdateCheckUi {
+    /** 还没查过。 */
+    data object Idle : UpdateCheckUi
+
+    data object Checking : UpdateCheckUi
+
+    /** 发布页上没有比当前版本更新的版本。 */
+    data object UpToDate : UpdateCheckUi
+
+    data class Available(val info: AppUpdateInfo) : UpdateCheckUi
+
+    data class Failed(val error: AppError) : UpdateCheckUi
 }
 
 internal data class HomeMessageUi(
@@ -43,6 +62,7 @@ internal sealed interface HomeUiEvent {
     data class SetNavigationStyle(val style: NavigationStyle) : HomeUiEvent
     data class SetAppTheme(val theme: AppTheme) : HomeUiEvent
     data class SetAppLanguage(val language: AppLanguage) : HomeUiEvent
+    data object CheckForUpdate : HomeUiEvent
     data object ClearConversation : HomeUiEvent
     data object DismissError : HomeUiEvent
     data object RecoverBlockedActions : HomeUiEvent

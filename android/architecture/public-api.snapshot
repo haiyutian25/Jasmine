@@ -67,6 +67,7 @@
 :data:src/main/kotlin/com/jasmine/data/di/DataNetworkModule.kt: object DataNetworkModule
 :data:src/main/kotlin/com/jasmine/data/di/DataStoreModule.kt: object DataStoreModule
 :data:src/main/kotlin/com/jasmine/data/di/DatabaseModule.kt: object DatabaseModule
+:data:src/main/kotlin/com/jasmine/data/di/UpdateEndpointsModule.kt: object UpdateEndpointsModule
 :data:src/main/kotlin/com/jasmine/data/local/FavoriteOutboxEntity.kt: data class FavoriteOutboxEntity( @androidx.room.PrimaryKey val idempotencyKey: String, val accountId: String, val generation: Long, val itemId: Long, val favorite: Boolean, )
 :data:src/main/kotlin/com/jasmine/data/local/ItemDao.kt: interface ItemDao
 :data:src/main/kotlin/com/jasmine/data/local/ItemEntity.kt: data class ItemEntity( val accountId: String, val id: Long, val title: String, val body: String, val isFavorite: Boolean, )
@@ -75,6 +76,10 @@
 :data:src/main/kotlin/com/jasmine/data/remote/DemoAuthDataSource.kt: data class AuthDto(val accountId: String, val token: String)
 :data:src/main/kotlin/com/jasmine/data/remote/DemoAuthDataSource.kt: class DemoAuthDataSource @Inject constructor( private val errorMapper: RemoteErrorMapper, )
 :data:src/main/kotlin/com/jasmine/data/remote/DemoTokenRefreshHandler.kt: class DemoTokenRefreshHandler @Inject constructor( @RefreshClient private val refreshClient: OkHttpClient, @ItemBaseUrl private val baseUrl: String, @IoDispatcher private val ioDispatcher: CoroutineDispatcher, private val remoteErrorMapper: RemoteErrorMapper, private val sessionRepository: SessionRepositoryImpl, ) : TokenRefreshHandler
+:data:src/main/kotlin/com/jasmine/data/remote/GitHubReleaseApi.kt: data class RemoteRelease( val tagName: String, val title: String, val notes: String, val pageUrl: String, val publishedAt: String = "", )
+:data:src/main/kotlin/com/jasmine/data/remote/GitHubReleaseApi.kt: data class GitHubReleaseEndpoints( val apiUrl: String = "https://api.github.com/repos/haiyutian25/Jasmine/releases/latest", val feedUrl: String = "https://github.com/haiyutian25/Jasmine/releases.atom", )
+:data:src/main/kotlin/com/jasmine/data/remote/GitHubReleaseApi.kt: interface GitHubReleaseApi
+:data:src/main/kotlin/com/jasmine/data/remote/GitHubReleaseApi.kt: class GitHubReleaseApiImpl @Inject constructor( @PublicClient private val client: OkHttpClient, @IoDispatcher private val ioDispatcher: CoroutineDispatcher, private val endpoints: GitHubReleaseEndpoints, private val json: Json, private val errorMapper: RemoteErrorMapper, ) : GitHubReleaseApi
 :data:src/main/kotlin/com/jasmine/data/remote/ItemApi.kt: annotation class ItemBaseUrl
 :data:src/main/kotlin/com/jasmine/data/remote/ItemApi.kt: interface ItemApi
 :data:src/main/kotlin/com/jasmine/data/remote/ItemApi.kt: class JsonPlaceholderItemApi @Inject constructor( @PublicClient private val publicClient: OkHttpClient, @AuthenticatedClient private val authenticatedClient: OkHttpClient, @ItemBaseUrl private val baseUrl: String, @IoDispatcher private val ioDispatcher: CoroutineDispatcher, private val json: Json, private val errorMapper: RemoteErrorMapper, ) : ItemApi
@@ -84,6 +89,7 @@
 :data:src/main/kotlin/com/jasmine/data/remote/RemoteErrorMapper.kt: class RemoteErrorMapper @Inject constructor( private val logger: Logger, )
 :data:src/main/kotlin/com/jasmine/data/repository/AccountCleanup.kt: class AccountCleanup @Inject constructor( private val workManager: WorkManager, private val itemDao: ItemDao, private val outboxDao: OutboxDao, private val localErrorMapper: LocalErrorMapper, )
 :data:src/main/kotlin/com/jasmine/data/repository/AppLanguageRepositoryImpl.kt: class AppLanguageRepositoryImpl @Inject constructor() : AppLanguageRepository
+:data:src/main/kotlin/com/jasmine/data/repository/AppUpdateRepositoryImpl.kt: class AppUpdateRepositoryImpl @Inject constructor( @param:ApplicationContext private val context: Context, private val releaseApi: GitHubReleaseApi, ) : AppUpdateRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ChatRepositoryImpl.kt: class ChatRepositoryImpl @Inject constructor( private val chatApi: ChatApi, private val chatSettings: ChatSettingsRepository, ) : ChatRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ChatSettingsRepositoryImpl.kt: class ChatSettingsRepositoryImpl @Inject constructor( private val dataStore: DataStore<Preferences>, @ApplicationScope scope: CoroutineScope, private val localErrorMapper: LocalErrorMapper, private val logger: Logger, ) : ChatSettingsRepository
 :data:src/main/kotlin/com/jasmine/data/repository/ItemRepositoryImpl.kt: class ItemRepositoryImpl @Inject constructor( private val itemApi: ItemApi, private val itemDao: ItemDao, private val outboxDao: OutboxDao, private val sessionRepository: SessionRepository, private val localErrorMapper: LocalErrorMapper, ) : ItemRepository
@@ -93,6 +99,7 @@
 :data:src/main/kotlin/com/jasmine/data/worker/SyncFavoritesWorker.kt: class SyncFavoritesWorker @AssistedInject constructor( @Assisted context: Context, @Assisted parameters: WorkerParameters, private val syncPendingItems: SyncPendingItemsUseCase, private val sessionRepository: SessionRepository, private val logger: Logger, ) : CoroutineWorker(context, parameters)
 :domain:src/main/kotlin/com/jasmine/domain/model/AppLanguage.kt: enum class AppLanguage(val languageTag: String)
 :domain:src/main/kotlin/com/jasmine/domain/model/AppTheme.kt: enum class AppTheme
+:domain:src/main/kotlin/com/jasmine/domain/model/AppUpdateInfo.kt: data class AppUpdateInfo( val currentVersion: String, val latestVersion: String, val releaseTitle: String, val releaseNotes: String, val releaseUrl: String, val publishedAt: String = "", )
 :domain:src/main/kotlin/com/jasmine/domain/model/ChatMessage.kt: enum class ChatRole
 :domain:src/main/kotlin/com/jasmine/domain/model/ChatMessage.kt: data class ChatMessage( val role: ChatRole, val content: String, )
 :domain:src/main/kotlin/com/jasmine/domain/model/ChatSettings.kt: data class ChatSettings( val baseUrl: String, val model: String, val apiKey: String, )
@@ -100,12 +107,14 @@
 :domain:src/main/kotlin/com/jasmine/domain/model/NavigationStyle.kt: enum class NavigationStyle
 :domain:src/main/kotlin/com/jasmine/domain/model/SessionState.kt: sealed interface SessionState
 :domain:src/main/kotlin/com/jasmine/domain/repository/AppLanguageRepository.kt: interface AppLanguageRepository
+:domain:src/main/kotlin/com/jasmine/domain/repository/AppUpdateRepository.kt: interface AppUpdateRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/ChatRepository.kt: interface ChatRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/ChatSettingsRepository.kt: interface ChatSettingsRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/ItemRepository.kt: interface ItemRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/SessionRepository.kt: interface SessionRepository
 :domain:src/main/kotlin/com/jasmine/domain/repository/SyncScheduler.kt: interface SyncScheduler
 :domain:src/main/kotlin/com/jasmine/domain/repository/UiPreferencesRepository.kt: interface UiPreferencesRepository
+:domain:src/main/kotlin/com/jasmine/domain/usecase/CheckForUpdateUseCase.kt: class CheckForUpdateUseCase @Inject constructor( private val repository: AppUpdateRepository, )
 :domain:src/main/kotlin/com/jasmine/domain/usecase/LoginUseCase.kt: class LoginUseCase @Inject constructor( private val sessionRepository: SessionRepository, )
 :domain:src/main/kotlin/com/jasmine/domain/usecase/LogoutUseCase.kt: class LogoutUseCase @Inject constructor( private val sessionRepository: SessionRepository, )
 :domain:src/main/kotlin/com/jasmine/domain/usecase/ObserveItemsUseCase.kt: class ObserveItemsUseCase @Inject constructor( private val repository: ItemRepository, )

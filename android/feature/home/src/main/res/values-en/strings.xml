@@ -7,6 +7,17 @@
     <string name="settings_color_mode">Color mode</string>
     <string name="settings_language">Language</string>
     <string name="settings_navigation_style">Navigation style</string>
+    <string name="settings_update">Check for updates</string>
+    <string name="settings_update_subtitle">Version %1$s installed</string>
+    <string name="settings_update_current">Version %1$s installed</string>
+    <string name="settings_update_idle">Tap the button below to check GitHub for the latest release</string>
+    <string name="settings_update_checking">Checking…</string>
+    <string name="settings_update_latest">You are on the latest version</string>
+    <string name="settings_update_available">Version %1$s is available</string>
+    <string name="settings_update_failed">Check failed</string>
+    <string name="settings_update_checking_button">Checking</string>
+    <string name="settings_update_check_again">Check again</string>
+    <string name="settings_update_open_release">Open release page</string>
     <string name="settings_provider_configured">%1$s · connected</string>
     <string name="settings_provider_unconfigured">Not configured — add the endpoint, model and key</string>
     <string name="settings_back">Back</string>

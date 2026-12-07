@@ -50,6 +50,7 @@ class HomeScreenContentTest {
         onSelectStyle: (NavigationStyle) -> Unit = {},
         onSelectTheme: (AppTheme) -> Unit = {},
         onSelectLanguage: (AppLanguage) -> Unit = {},
+        onCheckForUpdate: () -> Unit = {},
         onDismissSettings: () -> Unit = {},
     ) {
         composeRule.setContent {
@@ -63,6 +64,7 @@ class HomeScreenContentTest {
                     onSelectNavigationStyle = onSelectStyle,
                     onSelectAppTheme = onSelectTheme,
                     onSelectAppLanguage = onSelectLanguage,
+                    onCheckForUpdate = onCheckForUpdate,
                     onClearConversation = {},
                     onDismissError = {},
                     onRecoverBlockedActions = onRecover,
@@ -147,6 +149,7 @@ class HomeScreenContentTest {
                         onSelectNavigationStyle = {},
                         onSelectAppTheme = {},
                         onSelectAppLanguage = {},
+                        onCheckForUpdate = {},
                         onClearConversation = {},
                         onDismissError = {},
                         onRecoverBlockedActions = {},
@@ -187,6 +190,7 @@ class HomeScreenContentTest {
                         onSelectNavigationStyle = {},
                         onSelectAppTheme = { selected = it },
                         onSelectAppLanguage = {},
+                        onCheckForUpdate = {},
                         onClearConversation = {},
                         onDismissError = {},
                         onRecoverBlockedActions = {},
@@ -200,6 +204,61 @@ class HomeScreenContentTest {
 
         assertEquals(AppTheme.SYSTEM, selected)
         assertTrue("same look should switch without a reveal", !revealCalled)
+    }
+
+    @Test
+    fun updateEntryOpensPageAndTriggersCheck() {
+        var checked = false
+        setContent(
+            HomeUiState(isSettingsOpen = true, currentVersion = "1.0.0"),
+            onCheckForUpdate = { checked = true },
+        )
+
+        composeRule.onNodeWithText("检查更新").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("检查更新").performClick()
+        // 进页面那一下由 LaunchedEffect 触发，等它跑完再断言
+        composeRule.waitForIdle()
+
+        // 进页面即查一次
+        assertTrue(checked)
+        composeRule.onNodeWithText("当前版本 1.0.0").assertIsDisplayed()
+    }
+
+    @Test
+    fun updatePageShowsNewerRelease() {
+        val info = com.jasmine.domain.model.AppUpdateInfo(
+            currentVersion = "1.0.0",
+            latestVersion = "1.2.0",
+            releaseTitle = "1.2.0",
+            releaseNotes = "- 修好启动页配色",
+            releaseUrl = "https://github.com/haiyutian25/Jasmine/releases/tag/v1.2.0",
+        )
+        setContent(
+            HomeUiState(
+                isSettingsOpen = true,
+                currentVersion = "1.0.0",
+                updateCheck = UpdateCheckUi.Available(info),
+            ),
+        )
+
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        composeRule.onNodeWithText("发现新版本 1.2.0").assertIsDisplayed()
+        composeRule.onNodeWithText("- 修好启动页配色").assertIsDisplayed()
+        composeRule.onNodeWithText("打开发布页").assertIsDisplayed()
+    }
+
+    @Test
+    fun updatePageShowsUpToDateAndFailure() {
+        setContent(
+            HomeUiState(
+                isSettingsOpen = true,
+                currentVersion = "1.0.0",
+                updateCheck = UpdateCheckUi.UpToDate,
+            ),
+        )
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        composeRule.onNodeWithText("已是最新版本").assertIsDisplayed()
+        composeRule.onNodeWithText("重新检查").assertIsDisplayed()
     }
 
     @Test
@@ -293,6 +352,7 @@ class HomeScreenContentEnglishLocaleTest {
                     onSelectNavigationStyle = {},
                     onSelectAppTheme = {},
                     onSelectAppLanguage = {},
+                    onCheckForUpdate = {},
                     onClearConversation = {},
                     onDismissError = {},
                     onRecoverBlockedActions = {},

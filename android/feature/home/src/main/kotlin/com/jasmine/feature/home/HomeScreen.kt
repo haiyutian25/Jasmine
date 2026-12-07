@@ -41,6 +41,7 @@ internal fun HomeScreen(
         onSelectAppLanguage = { language ->
             viewModel.onEvent(HomeUiEvent.SetAppLanguage(language))
         },
+        onCheckForUpdate = { viewModel.onEvent(HomeUiEvent.CheckForUpdate) },
         onClearConversation = { viewModel.onEvent(HomeUiEvent.ClearConversation) },
         onDismissError = { viewModel.onEvent(HomeUiEvent.DismissError) },
         onRecoverBlockedActions = { viewModel.onEvent(HomeUiEvent.RecoverBlockedActions) },

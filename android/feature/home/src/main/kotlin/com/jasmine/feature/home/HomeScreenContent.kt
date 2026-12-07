@@ -122,6 +122,7 @@ internal fun HomeScreenContent(
     onSelectNavigationStyle: (NavigationStyle) -> Unit,
     onSelectAppTheme: (AppTheme) -> Unit,
     onSelectAppLanguage: (AppLanguage) -> Unit,
+    onCheckForUpdate: () -> Unit,
     onClearConversation: () -> Unit,
     onDismissError: () -> Unit,
     onRecoverBlockedActions: () -> Unit,
@@ -149,6 +150,7 @@ internal fun HomeScreenContent(
             onSelectNavigationStyle = onSelectNavigationStyle,
             onSelectAppTheme = onSelectAppTheme,
             onSelectAppLanguage = onSelectAppLanguage,
+            onCheckForUpdate = onCheckForUpdate,
             onDismissError = onDismissError,
         )
         return
@@ -558,6 +560,7 @@ private fun HomeContentPreview() {
             onSelectNavigationStyle = {},
             onSelectAppTheme = {},
             onSelectAppLanguage = {},
+            onCheckForUpdate = {},
             onClearConversation = {},
             onDismissError = {},
             onRecoverBlockedActions = {},

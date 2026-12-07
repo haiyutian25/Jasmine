@@ -1,5 +1,6 @@
 package com.jasmine.feature.home
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -36,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.jasmine.core.designsystem.LocalThemeReveal
 import com.jasmine.core.designsystem.floating.FloatingActionItem
 import com.jasmine.core.designsystem.floating.FloatingTopBar
@@ -69,7 +72,7 @@ import com.jasmine.domain.model.NavigationStyle
 private val CardBorderWidth = 1.dp
 
 /** 设置页内部的子页面。 */
-internal enum class SettingsPage { MENU, PROVIDER, LANGUAGE, NAVIGATION_STYLE }
+internal enum class SettingsPage { MENU, PROVIDER, LANGUAGE, NAVIGATION_STYLE, UPDATE }
 
 /**
  * 设置：一个菜单页 + 每个功能一个子页面。
@@ -85,6 +88,7 @@ internal fun SettingsRoute(
     onSelectNavigationStyle: (NavigationStyle) -> Unit,
     onSelectAppTheme: (AppTheme) -> Unit,
     onSelectAppLanguage: (AppLanguage) -> Unit,
+    onCheckForUpdate: () -> Unit,
     onDismissError: () -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
@@ -107,6 +111,7 @@ internal fun SettingsRoute(
                         onSelectAppTheme = onSelectAppTheme,
                         onOpenLanguage = { page = SettingsPage.LANGUAGE },
                         onOpenNavigation = { page = SettingsPage.NAVIGATION_STYLE },
+                        onOpenUpdate = { page = SettingsPage.UPDATE },
                     )
 
                     SettingsPage.PROVIDER -> ProviderSettingsPage(
@@ -123,6 +128,12 @@ internal fun SettingsRoute(
                     SettingsPage.NAVIGATION_STYLE -> NavigationStylePage(
                         style = state.navigationStyle,
                         onSelect = onSelectNavigationStyle,
+                    )
+
+                    SettingsPage.UPDATE -> UpdatePage(
+                        check = state.updateCheck,
+                        currentVersion = state.currentVersion,
+                        onCheck = onCheckForUpdate,
                     )
                 }
             }
@@ -152,6 +163,7 @@ private fun SettingsMenuPage(
     onSelectAppTheme: (AppTheme) -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenNavigation: () -> Unit,
+    onOpenUpdate: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -193,6 +205,14 @@ private fun SettingsMenuPage(
                 title = stringResource(R.string.settings_navigation_style),
                 subtitle = stringResource(state.navigationStyle.titleRes()),
                 onClick = onOpenNavigation,
+            )
+            SettingsMenuRow(
+                title = stringResource(R.string.settings_update),
+                subtitle = stringResource(
+                    R.string.settings_update_subtitle,
+                    state.currentVersion.ifBlank { "—" },
+                ),
+                onClick = onOpenUpdate,
             )
         }
     }
@@ -575,6 +595,116 @@ private fun NavigationStylePage(
                     description = stringResource(option.descRes()),
                     selected = option == style,
                     onClick = { onSelect(option) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 检查更新：一进来就查一次，结果分「已是最新」「有新版本」「查询失败」三档。
+ *
+ * 新版本不在这里下载安装，只把发布说明摊开，并给一个回到 GitHub 发布页的入口 ——
+ * 安装包怎么装交给系统浏览器与安装器，和克隆工程的更新入口同一套做法。
+ */
+@Composable
+private fun UpdatePage(
+    check: UpdateCheckUi,
+    currentVersion: String,
+    onCheck: () -> Unit,
+) {
+    val context = LocalContext.current
+    // 进页面就查一次；已经查过（含失败）就不再自动重查，重试交给按钮
+    LaunchedEffect(Unit) {
+        if (check is UpdateCheckUi.Idle) onCheck()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        SettingsHeader(title = stringResource(R.string.settings_update))
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_update_current, currentVersion.ifBlank { "—" }),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = when (val state = check) {
+                            UpdateCheckUi.Idle -> stringResource(R.string.settings_update_idle)
+                            UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking)
+                            UpdateCheckUi.UpToDate -> stringResource(R.string.settings_update_latest)
+                            is UpdateCheckUi.Available -> stringResource(
+                                R.string.settings_update_available,
+                                state.info.latestVersion,
+                            )
+                            is UpdateCheckUi.Failed -> stringResource(R.string.settings_update_failed)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (check is UpdateCheckUi.Available) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    if (check is UpdateCheckUi.Failed) {
+                        Text(
+                            text = check.error.toHomeUiText().asString(context),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            val available = check as? UpdateCheckUi.Available
+            if (available != null && available.info.releaseNotes.isNotBlank()) {
+                // 发布说明是 Markdown，原样展示：这里只求能读，不做富文本渲染
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = available.info.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    val url = (check as? UpdateCheckUi.Available)?.info?.releaseUrl
+                    if (url.isNullOrBlank()) {
+                        onCheck()
+                    } else {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                    }
+                },
+                enabled = check !is UpdateCheckUi.Checking,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    when (check) {
+                        UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking_button)
+                        is UpdateCheckUi.Available -> stringResource(R.string.settings_update_open_release)
+                        else -> stringResource(R.string.settings_update_check_again)
+                    },
                 )
             }
         }
