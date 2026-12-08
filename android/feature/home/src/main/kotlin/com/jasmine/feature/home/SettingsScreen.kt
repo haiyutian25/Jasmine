@@ -2,21 +2,38 @@ package com.jasmine.feature.home
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +56,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,23 +70,39 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.composables.icons.lucide.R as LucideR
 import com.jasmine.core.designsystem.LocalThemeReveal
 import com.jasmine.core.designsystem.floating.FloatingActionItem
 import com.jasmine.core.designsystem.floating.FloatingTopBar
 import com.jasmine.core.ui.asString
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.jasmine.domain.model.AppLanguage
+import com.jasmine.domain.model.AppUpdateInfo
 import com.jasmine.domain.model.AppTheme
 import com.jasmine.domain.model.NavigationStyle
+import kotlin.math.roundToInt
 
 /** 菜单卡片的细描边宽度，与参考工程的设置卡片一致。 */
 private val CardBorderWidth = 1.dp
@@ -149,9 +185,14 @@ internal fun SettingsRoute(
                         onDownload = onDownloadUpdate,
                         onCancelDownload = onCancelUpdateDownload,
                         onInstall = onInstallUpdate,
+                        onLater = { page = SettingsPage.MENU },
                     )
 
-                    SettingsPage.ABOUT -> AboutPage(currentVersion = state.currentVersion)
+                    SettingsPage.ABOUT -> AboutPage(
+                        currentVersion = state.currentVersion,
+                        check = state.updateCheck,
+                        onOpenUpdate = { page = SettingsPage.UPDATE },
+                    )
                 }
             }
 
@@ -172,7 +213,12 @@ internal fun SettingsRoute(
     }
 }
 
-/** 菜单页：颜色模式在最上面直接可点，其余功能各进一个子页面。 */
+/**
+ * 菜单页：按新原型分三组——模型、外观与语言、其他。
+ *
+ * 颜色模式仍然用原来那张三张预览的卡片（用户明确要求不跟着原型改成分段控件），
+ * 其余每一行都是图标 + 标题 + 右侧说明 + 箭头。
+ */
 @Composable
 private fun SettingsMenuPage(
     state: HomeUiState,
@@ -183,62 +229,131 @@ private fun SettingsMenuPage(
     onOpenUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
+    val configured = state.settingsConfigured
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        SettingsHeader(title = stringResource(R.string.settings_title))
-        Column(
-            // 卡片与页头之间留出呼吸空间，不要贴在一起
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 颜色模式不需要进子页面：三张预览直接摊在菜单顶部，看一眼就能选
-            Text(
-                text = stringResource(R.string.settings_appearance),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-            )
+        // 原型把「设置」做成 30sp 的大标题，右侧留出悬浮返回按钮的位置
+        Text(
+            text = stringResource(R.string.settings_title),
+            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 76.dp, top = 12.dp, bottom = 2.dp),
+        )
+
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            SettingsSectionLabel(text = stringResource(R.string.settings_section_model))
+            SettingsGroup {
+                SettingsMenuRow(
+                    icon = LucideR.drawable.lucide_ic_box,
+                    title = stringResource(R.string.settings_provider),
+                    trailing = if (configured) {
+                        state.settings?.model.orEmpty()
+                    } else {
+                        stringResource(R.string.settings_provider_unconfigured)
+                    },
+                    // 没配好接口时右侧换成提醒样式的标签，一眼能看出还缺东西
+                    warn = !configured,
+                    onClick = onOpenProvider,
+                )
+            }
+
+            SettingsSectionLabel(text = stringResource(R.string.settings_section_appearance))
             ThemeModeCard(theme = state.appTheme, onSelect = onSelectAppTheme)
-            SettingsMenuRow(
-                title = stringResource(R.string.settings_provider),
-                subtitle = if (state.settingsConfigured) {
-                    stringResource(
-                        R.string.settings_provider_configured,
-                        state.settings?.model.orEmpty(),
-                    )
-                } else {
-                    stringResource(R.string.settings_provider_unconfigured)
-                },
-                onClick = onOpenProvider,
-            )
-            SettingsMenuRow(
-                title = stringResource(R.string.settings_language),
-                subtitle = stringResource(state.appLanguage.titleRes()),
-                onClick = onOpenLanguage,
-            )
-            SettingsMenuRow(
-                title = stringResource(R.string.settings_navigation_style),
-                subtitle = stringResource(state.navigationStyle.titleRes()),
-                onClick = onOpenNavigation,
-            )
-            SettingsMenuRow(
-                title = stringResource(R.string.settings_update),
-                subtitle = stringResource(
-                    R.string.settings_update_subtitle,
-                    state.currentVersion.ifBlank { "—" },
-                ),
-                onClick = onOpenUpdate,
-            )
-            SettingsMenuRow(
-                title = stringResource(R.string.settings_about),
-                subtitle = stringResource(R.string.settings_about_subtitle),
-                onClick = onOpenAbout,
-            )
+            Spacer(Modifier.height(12.dp))
+            SettingsGroup {
+                SettingsMenuRow(
+                    icon = LucideR.drawable.lucide_ic_globe,
+                    title = stringResource(R.string.settings_language),
+                    trailing = stringResource(state.appLanguage.titleRes()),
+                    onClick = onOpenLanguage,
+                )
+                SettingsGroupDivider()
+                SettingsMenuRow(
+                    icon = LucideR.drawable.lucide_ic_panel_bottom,
+                    title = stringResource(R.string.settings_navigation_style),
+                    trailing = stringResource(state.navigationStyle.titleRes()),
+                    onClick = onOpenNavigation,
+                )
+            }
+
+            SettingsSectionLabel(text = stringResource(R.string.settings_section_other))
+            SettingsGroup {
+                SettingsMenuRow(
+                    icon = LucideR.drawable.lucide_ic_refresh_cw,
+                    title = stringResource(R.string.settings_update),
+                    trailing = state.currentVersion.ifBlank { "—" },
+                    onClick = onOpenUpdate,
+                )
+                SettingsGroupDivider()
+                SettingsMenuRow(
+                    icon = LucideR.drawable.lucide_ic_info,
+                    title = stringResource(R.string.settings_about),
+                    onClick = onOpenAbout,
+                )
+            }
         }
     }
+}
+
+/** 分组小标题：比正文小、比说明淡，用来把卡片切成三块。 */
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 12.dp, top = 22.dp, bottom = 8.dp),
+    )
+}
+
+/** 一组行合在一张卡片里，圆角与描边沿用原有的卡片样式。 */
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(content = content)
+    }
+}
+
+/** 行首的图标块：36dp 圆角底 + 20dp 线条图标，Lucide 的矢量自带黑色描边，用 tint 换成主题色。 */
+@Composable
+private fun SettingsIconTile(
+    @DrawableRes icon: Int,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .background(
+                MaterialTheme.colorScheme.primaryContainer,
+                RoundedCornerShape(11.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(icon),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroupDivider() {
+    HorizontalDivider(
+        thickness = CardBorderWidth,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
 }
 
 /** 三张预览的展示顺序：默认的「跟随系统」在左，然后深色，最后浅色。 */
@@ -264,15 +379,11 @@ private fun ThemeModeCard(
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MoonGlyph(
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    background = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.size(20.dp),
-                )
+                SettingsIconTile(icon = LucideR.drawable.lucide_ic_sun_moon)
                 Text(
                     text = stringResource(R.string.settings_color_mode),
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 10.dp),
+                    modifier = Modifier.padding(start = 14.dp),
                 )
             }
             Row(
@@ -418,23 +529,6 @@ private fun ThemePreview(theme: AppTheme, modifier: Modifier) {
     }
 }
 
-/** 月亮图标：整圆挖掉偏移的一块，剩下的就是一弯月牙；挖掉的颜色取卡片底色。 */
-@Composable
-private fun MoonGlyph(
-    tint: Color,
-    background: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier) {
-        val radius = size.minDimension / 2f
-        drawCircle(color = tint, radius = radius, center = center)
-        drawCircle(
-            color = background,
-            radius = radius * 0.84f,
-            center = Offset(center.x + radius * 0.42f, center.y - radius * 0.38f),
-        )
-    }
-}
 
 /** 预览色板：浅色/深色两套固定值，和原型的两套配色一致。 */
 private val PreviewLightSurface = Color(0xFFFFFFFF)
@@ -454,36 +548,60 @@ private val PreviewRingShape = RoundedCornerShape(16.dp)
 
 @Composable
 private fun SettingsMenuRow(
+    @DrawableRes icon: Int,
     title: String,
-    subtitle: String,
     onClick: () -> Unit,
+    trailing: String? = null,
+    /** 右侧用提醒样式的标签（例如「未配置」），而不是普通说明文字。 */
+    warn: Boolean = false,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp)
+            .heightIn(min = 60.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+        SettingsIconTile(icon = icon)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 14.dp),
+        )
+        if (trailing != null) {
+            if (warn) {
+                // 原型里「未配置」是琥珀色的提示标签；主题没有这一对语义色，按明暗固定用原型那两套值
+                val darkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = trailing,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (darkSurface) Color(0xFFFBBF6A) else Color(0xFFB45309),
+                    modifier = Modifier
+                        .background(
+                            color = if (darkSurface) Color(0xFF3A2D18) else Color(0xFFFEF3E2),
+                            shape = RoundedCornerShape(99.dp),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                )
+            } else {
+                Text(
+                    text = trailing,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .size(18.dp),
+        )
     }
 }
 
@@ -625,10 +743,10 @@ private fun NavigationStylePage(
 }
 
 /**
- * 检查更新：进去先用一句话说明「点了才查」，不自动请求网络。
+ * 检查更新：原型把整件事收在一条流水线上——大花、一句标题、一句说明、一张说明卡、底部一个按钮，
+ * 检查、发现新版本、下载、安装都在这一页里走完，标题与按钮随状态变。
  *
- * 有新版本时把发布说明摊开，并提供应用内下载与安装；安装包文件由系统安装器接管，
- * 未知来源授权由系统自己弹窗询问。
+ * 进页面仍然不自动请求网络：先摆出「检查更新 / 当前版本」，点主按钮才真的去查。
  */
 @Composable
 private fun UpdatePage(
@@ -639,189 +757,312 @@ private fun UpdatePage(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: (String) -> Unit,
+    onLater: () -> Unit,
 ) {
     val context = LocalContext.current
-    // 有新版本时的信息在下面几处都要用，提到最前面
     val available = check as? UpdateCheckUi.Available
+    val downloading = install as? UpdateInstallUi.Downloading
+    val readyPath = (install as? UpdateInstallUi.Ready)?.path
+    val version = currentVersion.ifBlank { "—" }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        SettingsHeader(title = stringResource(R.string.settings_update))
-        Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_update_current, currentVersion.ifBlank { "—" }),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = when (val state = check) {
-                            UpdateCheckUi.Idle -> stringResource(R.string.settings_update_idle)
-                            UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking)
-                            UpdateCheckUi.UpToDate -> stringResource(R.string.settings_update_latest)
-                            is UpdateCheckUi.Available -> stringResource(
-                                R.string.settings_update_available,
-                                state.info.latestVersion,
-                            )
-                            is UpdateCheckUi.Failed -> stringResource(R.string.settings_update_failed)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (check is UpdateCheckUi.Available) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    // 有新版本但没有正文：说明这次是从限流回退的信息流读到的，讲清楚而不是留一片空白
-                    if (available != null && available.info.releaseNotes.isBlank()) {
-                        Text(
-                            text = stringResource(R.string.settings_update_no_notes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    if (check is UpdateCheckUi.Failed) {
-                        Text(
-                            text = check.error.toHomeUiText().asString(context),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                }
-            }
+    // 下载阶段盖过检查结果：标题与说明只讲进度，不再重复版本号
+    val title: String
+    val description: String
+    when {
+        downloading != null -> {
+            title = stringResource(R.string.settings_update_downloading_title)
+            description = downloading.progressText()
+        }
 
-            val notes = available?.info?.releaseNotes.orEmpty()
-            if (notes.isNotBlank()) {
-                // 发布说明从 API 或信息流拿到，已剥成纯文本：这里整块原文展示
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                    )
-                }
-            }
+        readyPath != null -> {
+            title = stringResource(R.string.settings_update_ready_title)
+            description = stringResource(R.string.settings_update_ready_desc)
+        }
 
-            // 下载进度：只有真的在下载时才出现，旁边配一个能真的停下来的取消按钮
-            if (install is UpdateInstallUi.Downloading) {
-                Text(
-                    text = install.progressText(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val fraction = install.fractionOrNull()
-                if (fraction != null) {
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+        available != null -> {
+            title = stringResource(R.string.settings_update_available, available.info.latestVersion)
+            description = stringResource(R.string.settings_update_current, version)
+        }
+
+        check is UpdateCheckUi.Checking -> {
+            title = stringResource(R.string.settings_update_checking_title)
+            description = stringResource(R.string.settings_update_waiting)
+        }
+
+        check is UpdateCheckUi.UpToDate -> {
+            title = stringResource(R.string.settings_update_latest)
+            description = stringResource(R.string.settings_update_current, version)
+        }
+
+        check is UpdateCheckUi.Failed -> {
+            title = stringResource(R.string.settings_update_failed)
+            description = check.error.toHomeUiText().asString(context)
+        }
+
+        else -> {
+            title = stringResource(R.string.settings_update_idle_title)
+            description = stringResource(R.string.settings_update_current, version)
+        }
+    }
+
+    // 主按钮：同一个位置轮流承担 检查 / 更新 / 安装 / 打开发布页
+    val mainLabel: String
+    val mainEnabled: Boolean
+    val onMain: () -> Unit
+    when {
+        readyPath != null -> {
+            mainLabel = stringResource(R.string.settings_update_install)
+            mainEnabled = true
+            onMain = { onInstall(readyPath) }
+        }
+
+        downloading != null -> {
+            mainLabel = stringResource(R.string.settings_update_downloading_button)
+            mainEnabled = false
+            onMain = {}
+        }
+
+        available != null && available.info.canInstallInApp -> {
+            mainLabel = stringResource(R.string.settings_update_update_now)
+            mainEnabled = true
+            onMain = onDownload
+        }
+
+        // 发布没带安装包：只能去发布页手动下载
+        available != null -> {
+            mainLabel = stringResource(R.string.settings_update_open_release)
+            mainEnabled = true
+            onMain = { context.startActivity(Intent(Intent.ACTION_VIEW, available.info.releaseUrl.toUri())) }
+        }
+
+        check is UpdateCheckUi.Checking -> {
+            mainLabel = stringResource(R.string.settings_update_checking_button)
+            mainEnabled = false
+            onMain = {}
+        }
+
+        else -> {
+            mainLabel = stringResource(
+                if (check is UpdateCheckUi.UpToDate) {
+                    R.string.settings_update_recheck
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                TextButton(
-                    onClick = onCancelDownload,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.settings_update_cancel))
-                }
+                    R.string.settings_update_check_again
+                },
+            )
+            mainEnabled = true
+            onMain = onCheck
+        }
+    }
+
+    // 次按钮只有两种：下载中给「取消」，发现新版本时给「稍后再说」
+    val secondaryLabel: String?
+    val onSecondary: () -> Unit
+    when {
+        downloading != null -> {
+            secondaryLabel = stringResource(R.string.settings_update_cancel)
+            onSecondary = onCancelDownload
+        }
+
+        available != null && install is UpdateInstallUi.Idle -> {
+            secondaryLabel = stringResource(R.string.settings_update_later)
+            onSecondary = onLater
+        }
+
+        // 下载没成：给一条去发布页手动下载的路
+        available != null && install is UpdateInstallUi.Failed -> {
+            secondaryLabel = stringResource(R.string.settings_update_open_release)
+            onSecondary = {
+                context.startActivity(Intent(Intent.ACTION_VIEW, available.info.releaseUrl.toUri()))
             }
+        }
+
+        else -> {
+            secondaryLabel = null
+            onSecondary = {}
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(36.dp))
+            // 检查中让花慢慢转，和原型一样把「在忙」讲在动作上
+            JasmineFlower(
+                modifier = Modifier.size(112.dp),
+                spin = check is UpdateCheckUi.Checking,
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 22.sp,
+                ),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (check is UpdateCheckUi.Failed || install is UpdateInstallUi.Failed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            // 下载失败与检查失败一样，原因直接写在说明下面
             if (install is UpdateInstallUi.Failed) {
                 Text(
                     text = install.error.toHomeUiText().asString(context),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
 
-            when {
-                // 已下好：主按钮变「立即安装」
-                install is UpdateInstallUi.Ready -> Button(
-                    onClick = { onInstall(install.path) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.settings_update_install))
-                }
-
-                // 有新版本且发布带 APK：主按钮是「下载更新」
-                available != null && available.info.canInstallInApp -> Button(
-                    onClick = onDownload,
-                    enabled = install !is UpdateInstallUi.Downloading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        if (install is UpdateInstallUi.Downloading) {
-                            stringResource(R.string.settings_update_downloading)
-                        } else {
-                            stringResource(R.string.settings_update_download)
-                        },
-                    )
-                }
-
-                // 没有 APK 或还没查：原来的检查 / 打开发布页
-                else -> Button(
-                    onClick = {
-                        val url = available?.info?.releaseUrl
-                        if (url.isNullOrBlank()) onCheck() else context.startActivity(
-                            Intent(Intent.ACTION_VIEW, url.toUri()),
-                        )
-                    },
-                    enabled = check !is UpdateCheckUi.Checking,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        when (check) {
-                            UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking_button)
-                            is UpdateCheckUi.Available -> stringResource(R.string.settings_update_open_release)
-                            else -> stringResource(R.string.settings_update_check_again)
-                        },
-                    )
-                }
-            }
-
-            // 有新版本时保留一个发布页入口，方便看完整说明或手动下载
             if (available != null) {
+                ReleaseNotesCard(info = available.info)
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 22.dp),
+        ) {
+            if (downloading != null) {
+                UpdateProgressBar(downloading = downloading)
+                Spacer(Modifier.height(14.dp))
+            }
+            Button(
+                onClick = onMain,
+                enabled = mainEnabled,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+            ) {
+                Text(text = mainLabel, style = MaterialTheme.typography.titleSmall)
+            }
+            if (secondaryLabel != null) {
                 TextButton(
-                    onClick = {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, available.info.releaseUrl.toUri()))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onSecondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                 ) {
-                    Text(stringResource(R.string.settings_update_open_release))
+                    Text(
+                        text = secondaryLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
     }
 }
 
-/** 进度文案：总大小未知时只说已经下了多少。 */
+/** 更新内容卡：发布说明按行拆成条目，首行的版本标题与正文里的「- 」标记都不再重复出现。 */
+@Composable
+private fun ReleaseNotesCard(info: AppUpdateInfo) {
+    val lines = info.releaseNotes.toNoteLines(info.releaseTitle)
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Text(
+                text = stringResource(R.string.settings_update_notes),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (lines.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_update_no_notes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            lines.forEach { line ->
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text(
+                        text = "•",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 7.dp),
+                    )
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 说明正文切成条目：去空行、去 markdown 的列表符号、去掉与标题重复的那一行。 */
+private fun String.toNoteLines(title: String): List<String> = lineSequence()
+    .map { it.trim().removePrefix("- ").removePrefix("* ").trim() }
+    .filter { it.isNotEmpty() && it != title }
+    .toList()
+
+/** 下载进度条：知道总大小时按比例走，不知道时退回不确定态。 */
+@Composable
+private fun UpdateProgressBar(downloading: UpdateInstallUi.Downloading) {
+    val fraction = downloading.fractionOrNull()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (fraction != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = Color.Transparent,
+            )
+        }
+    }
+}
+
+/** 进度文案：知道总量就说百分比，不知道就说已经下了多少。 */
 @Composable
 private fun UpdateInstallUi.Downloading.progressText(): String {
-    val downloadedMb = downloadedBytes / (1024.0 * 1024.0)
     val total = totalBytes
     return if (total != null && total > 0) {
         val percent = (downloadedBytes * 100 / total).coerceIn(0, 100)
-        stringResource(R.string.settings_update_progress, percent)
+        stringResource(R.string.settings_update_progress_done, percent)
     } else {
-        stringResource(R.string.settings_update_progress_unknown, downloadedMb)
+        stringResource(
+            R.string.settings_update_progress_unknown,
+            downloadedBytes / (1024.0 * 1024.0),
+        )
     }
 }
 
@@ -832,123 +1073,416 @@ private fun UpdateInstallUi.Downloading.fractionOrNull(): Float? {
 }
 
 /**
- * 关于：应用名、版本、一句说明，以及打开仓库与发布页的入口。
+ * 关于：原型是一张展示页——花、名字、一句话、版本，两张分组卡片，
+ * 页脚是技术栈的循环滚动条。页头不再写「关于」，品牌直接占住上半屏。
  *
- * 只做展示，没有可改的状态；版本号沿用检查更新页那一份。
+ * 版本号与检查更新的状态都来自首页状态，这里只负责展示与跳转。
  */
 @Composable
-private fun AboutPage(currentVersion: String) {
+private fun AboutPage(
+    currentVersion: String,
+    check: UpdateCheckUi,
+    onOpenUpdate: () -> Unit,
+) {
     val context = LocalContext.current
 
+    // 上下两块：内容区可滚动并吃掉剩余高度，页脚贴住屏幕底部（原型里就是这么摆的）
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        SettingsHeader(title = stringResource(R.string.settings_about))
         Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 品牌卡：图标位置用一弯月牙占位，和设置页头部的标记同款
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+            AboutHero(currentVersion = currentVersion)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .background(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.shapes.large,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MoonGlyph(
-                            tint = MaterialTheme.colorScheme.primary,
-                            background = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.settings_about_app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 14.dp),
+                AboutGroup {
+                    AboutRow(
+                        title = stringResource(R.string.settings_update),
+                        trailing = check.trailingLabel(),
+                        onClick = onOpenUpdate,
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.settings_about_version,
-                            currentVersion.ifBlank { "—" },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_about_tagline),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp),
+                    AboutDivider()
+                    AboutRow(
+                        title = stringResource(R.string.settings_about_feedback),
+                        onClick = { context.openUrl("$REPOSITORY_URL/issues") },
                     )
                 }
+                AboutGroup {
+                    AboutRow(
+                        title = stringResource(R.string.settings_about_repository),
+                        onClick = { context.openUrl(REPOSITORY_URL) },
+                    )
+                    AboutDivider()
+                    AboutRow(
+                        title = stringResource(R.string.settings_about_releases),
+                        onClick = { context.openUrl("$REPOSITORY_URL/releases") },
+                    )
+                }
+                TechMarquee(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
             }
-
-            AboutLinkRow(
-                title = stringResource(R.string.settings_about_repository),
-                subtitle = REPOSITORY_URL.removePrefix("https://"),
-                onClick = { context.openUrl(REPOSITORY_URL) },
-            )
-            AboutLinkRow(
-                title = stringResource(R.string.settings_about_releases),
-                subtitle = stringResource(R.string.settings_about_releases_subtitle),
-                onClick = { context.openUrl("$REPOSITORY_URL/releases") },
-            )
         }
+
+        Text(
+            text = stringResource(R.string.settings_about_footer),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 22.dp),
+        )
     }
 }
 
-/** 关于页里的一条外链：点开交给系统浏览器。 */
+/** 页头：花、名字、一句话、版本，竖向居中；上面留出悬浮返回按钮的位置。 */
 @Composable
-private fun AboutLinkRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
+private fun AboutHero(currentVersion: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 44.dp, bottom = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        JasmineFlower(modifier = Modifier.size(112.dp))
+        Text(
+            text = stringResource(R.string.settings_about_app_name),
+            style = MaterialTheme.typography.headlineLarge.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 34.sp,
+                // 原型里的标题是 0.2em 字距，拉开一点才像一行招牌
+                letterSpacing = 0.2.em,
+            ),
+            // 字距在最后一个字后面也留了一份，往右挪半格才真正居中
+            modifier = Modifier.padding(top = 12.dp, start = 3.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_about_tagline),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            text = stringResource(
+                R.string.settings_about_version,
+                currentVersion.ifBlank { "—" },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+/**
+ * 六瓣白花：同一片花瓣绕中心转六次，中间一颗花蕊。
+ *
+ * 花瓣路径取自原型那张 SVG（128 见方），按实际尺寸等比缩放，
+ * 放到 112dp 或再小一点都还是同一个形状。
+ * 进场从 0.4 倍、逆时针 50° 的位置绽开；系统关掉动画时这一下会直接到终点。
+ */
+@Composable
+private fun JasmineFlower(
+    modifier: Modifier = Modifier,
+    /** 检查中让花一直转：转两圈半的时间足够看清「还在忙」。 */
+    spin: Boolean = false,
 ) {
+    val growth = remember { Animatable(0f) }
+    LaunchedEffect(growth) {
+        growth.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 1000,
+                easing = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f),
+            ),
+        )
+    }
+    val spinAngle = if (spin) {
+        val transition = rememberInfiniteTransition(label = "flower-spin")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "flower-spin-angle",
+        )
+        angle
+    } else {
+        0f
+    }
+
+    Image(
+        painter = painterResource(R.drawable.jasmine_flower),
+        contentDescription = null,
+        modifier = modifier.graphicsLayer {
+            val scale = 0.4f + 0.6f * growth.value
+            scaleX = scale
+            scaleY = scale
+            rotationZ = -50f * (1f - growth.value) + spinAngle
+            alpha = growth.value
+        },
+    )
+}
+
+/** 一组行合在一张卡片里：圆角与描边同设置页的其它卡片一致。 */
+@Composable
+private fun AboutGroup(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+        Column(content = content)
+    }
+}
+
+/** 组内的一条：标题靠左，可选的说明文字与箭头靠右。 */
+@Composable
+private fun AboutRow(
+    title: String,
+    onClick: () -> Unit,
+    trailing: String? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp)
+            .heightIn(min = 54.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 8.dp),
             )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun AboutDivider() {
+    HorizontalDivider(
+        thickness = CardBorderWidth,
+        color = MaterialTheme.colorScheme.outlineVariant,
+        modifier = Modifier.padding(start = 18.dp),
+    )
+}
+
+/**
+ * 技术栈条：一屏放不下就匀速往左走，走完一整份再接下一份，看不出起点。
+ *
+ * 用无限循环动画而不是自己排帧：Compose 的测试时钟认识这类动画，
+ * 界面测试不会因为它一直「没闲着」而等不到静止。
+ */
+@Composable
+private fun TechMarquee(modifier: Modifier = Modifier) {
+    var copyWidth by remember { mutableFloatStateOf(0f) }
+    val speedPerSecond = with(LocalDensity.current) { MarqueeSpeed.toPx() }
+    // 走完一整份的时间由量到的宽度决定，所以宽度变了动画会重新起跑；
+    // 还没量到宽度时按最短时长走，避免一上来闪一下
+    val durationMillis = ((copyWidth / speedPerSecond) * 1000f).toInt()
+        .coerceIn(MinimumMarqueeMillis, Int.MAX_VALUE)
+    val transition = rememberInfiniteTransition(label = "tech-marquee")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "tech-marquee-progress",
+    )
+    val scrollState = rememberScrollState()
+
+    Column(modifier) {
+        Text(
+            text = stringResource(R.string.settings_about_tech),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // 横向滚动容器只借它「按内容自然宽度测量、超出裁掉」：手势关掉，位移交给动画。
+        // 从最左边开始排，屏宽放不下的部分往右延伸，左移时才依次露出后面的技术。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .horizontalScroll(scrollState, enabled = false),
+        ) {
+            Row(
+                modifier = Modifier.offset {
+                    // 在排版阶段读动画值：整条只是平移，不需要每帧重组
+                    IntOffset(-(progress * copyWidth).roundToInt(), 0)
+                },
+            ) {
+                repeat(MarqueeCopies) { index ->
+                    TechRow(
+                        modifier = if (index == 0) {
+                            Modifier.onGloballyPositioned { copyWidth = it.size.width.toFloat() }
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun TechRow(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .height(52.dp)
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tech.entries.forEach { tech ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TechGlyph(tech = tech, modifier = Modifier.size(20.dp))
+                Text(
+                    text = tech.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 每项技术一个手绘小图标，路径照抄原型里留下的那几个。 */
+@Composable
+private fun TechGlyph(tech: Tech, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(modifier) {
+        val unit = size.minDimension / GlyphViewBox
+        val pen = Stroke(width = 1.7f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float): Path = Path().apply {
+            moveTo(x1 * unit, y1 * unit)
+            lineTo(x2 * unit, y2 * unit)
+        }
+
+        when (tech) {
+            Tech.KOTLIN -> {
+                drawPath(line(7f, 4f, 2f, 9f), color, style = pen)
+                drawPath(line(2f, 9f, 7f, 14f), color, style = pen)
+                drawPath(line(11f, 4f, 16f, 9f), color, style = pen)
+                drawPath(line(16f, 9f, 11f, 14f), color, style = pen)
+            }
+
+            Tech.COMPOSE -> {
+                drawPath(
+                    path = Path().apply {
+                        moveTo(9f * unit, 2f * unit)
+                        lineTo(16f * unit, 6f * unit)
+                        lineTo(9f * unit, 10f * unit)
+                        lineTo(2f * unit, 6f * unit)
+                        close()
+                    },
+                    color = color,
+                    style = pen,
+                )
+                drawPath(line(2f, 9.5f, 9f, 13.5f), color, style = pen)
+                drawPath(line(9f, 13.5f, 16f, 9.5f), color, style = pen)
+                drawPath(line(2f, 13f, 9f, 17f), color, style = pen)
+                drawPath(line(9f, 17f, 16f, 13f), color, style = pen)
+            }
+
+            Tech.RUST -> {
+                drawCircle(color = color, radius = 6f * unit, center = center, style = pen)
+                drawPath(line(9f, 1f, 9f, 3f), color, style = pen)
+                drawPath(line(9f, 15f, 9f, 17f), color, style = pen)
+                drawPath(line(1f, 9f, 3f, 9f), color, style = pen)
+                drawPath(line(15f, 9f, 17f, 9f), color, style = pen)
+            }
+
+            Tech.UNIFFI -> {
+                drawPath(line(2f, 6f, 14f, 6f), color, style = pen)
+                drawPath(line(11f, 3f, 14f, 6f), color, style = pen)
+                drawPath(line(16f, 12f, 4f, 12f), color, style = pen)
+                drawPath(line(7f, 15f, 4f, 12f), color, style = pen)
+            }
+
+            Tech.ANDROID -> {
+                drawRect(
+                    color = color,
+                    topLeft = Offset(5f * unit, 2f * unit),
+                    size = Size(8f * unit, 14f * unit),
+                    style = pen,
+                )
+                drawPath(line(8f, 13f, 10f, 13f), color, style = pen)
+            }
+        }
+    }
+}
+
+/** 检查更新那一行的右侧说明：没查过就什么都不写。 */
+@Composable
+private fun UpdateCheckUi.trailingLabel(): String? = when (this) {
+    UpdateCheckUi.Idle -> null
+    UpdateCheckUi.Checking -> stringResource(R.string.settings_update_checking)
+    UpdateCheckUi.UpToDate -> stringResource(R.string.settings_about_update_latest)
+    is UpdateCheckUi.Available -> stringResource(
+        R.string.settings_about_update_available,
+        info.latestVersion,
+    )
+    is UpdateCheckUi.Failed -> stringResource(R.string.settings_update_failed)
+}
+
+/** 关于页列出的技术栈；名字与图标一一对应。 */
+private enum class Tech(val label: String) {
+    KOTLIN("Kotlin"),
+    COMPOSE("Jetpack Compose"),
+    RUST("Rust"),
+    UNIFFI("UniFFI"),
+    ANDROID("Android"),
+}
+
+// 花瓣与花蕊的颜色写在 jasmine_flower.xml 里，和源文件 moli-jasmine.svg 一一对应
+private const val GlyphViewBox = 18f
+
+/** 技术条慢悠悠地过：每秒 14dp，读完一项还有时间等下一项。 */
+private val MarqueeSpeed = 14.dp
+
+/** 还没量到内容宽度前先按这个时长走一遍，不会一上来就飞快闪过。 */
+private const val MinimumMarqueeMillis = 30_000
+private const val MarqueeCopies = 3
 
 /** 打开外部链接；没有浏览器时不至于把界面搞崩。 */
 private fun android.content.Context.openUrl(url: String) {

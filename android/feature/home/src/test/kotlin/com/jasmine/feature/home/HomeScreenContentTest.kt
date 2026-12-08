@@ -278,12 +278,14 @@ class HomeScreenContentTest {
 
         composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
         composeRule.onNodeWithText("发现新版本 1.2.0").assertIsDisplayed()
-        composeRule.onNodeWithText("- 修好启动页配色").assertIsDisplayed()
+        // 说明按条目排：原文的「- 」标记不重复出现，卡片有自己的标题
+        composeRule.onNodeWithText("更新内容").assertIsDisplayed()
+        composeRule.onNodeWithText("修好启动页配色").assertIsDisplayed()
 
-        // 发布带 APK：主按钮是下载，发布页作为次入口
-        composeRule.onNodeWithText("下载更新").performClick()
+        // 发布带 APK：主按钮变成「立即更新」，旁边是「稍后再说」
+        composeRule.onNodeWithText("立即更新").performClick()
         assertTrue(downloaded)
-        composeRule.onNodeWithText("打开发布页").assertIsDisplayed()
+        composeRule.onNodeWithText("稍后再说").assertIsDisplayed()
     }
 
     @Test
@@ -341,7 +343,7 @@ class HomeScreenContentTest {
         )
         composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
         composeRule.onNodeWithText("已是最新版本").assertIsDisplayed()
-        composeRule.onNodeWithText("立即检查").assertIsDisplayed()
+        composeRule.onNodeWithText("重新检查").assertIsDisplayed()
     }
 
     @Test
@@ -383,8 +385,9 @@ class HomeScreenContentTest {
         }
 
         composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
-        // 下载中能看到进度与取消，而且取消真的接上了
-        composeRule.onNodeWithText("正在下载 50%").assertIsDisplayed()
+        // 下载中标题变「正在下载」，说明里是百分比，旁边还留着取消
+        composeRule.onNodeWithText("正在下载").assertIsDisplayed()
+        composeRule.onNodeWithText("已完成 50%").assertIsDisplayed()
         composeRule.onNodeWithText("取消下载").performClick()
 
         assertTrue(cancelled)
@@ -398,11 +401,31 @@ class HomeScreenContentTest {
 
         composeRule.onNodeWithText("关于").performScrollTo().performClick()
 
-        // 品牌、版本、两句说明与两条外链
+        // 品牌、一句话、版本，以及检查更新与两条外链
         composeRule.onNodeWithText("茉莉").assertIsDisplayed()
+        composeRule.onNodeWithText("清香一点，陪你日常").assertIsDisplayed()
         composeRule.onNodeWithText("版本 1.0.2").assertIsDisplayed()
-        composeRule.onNodeWithText("源代码").assertIsDisplayed()
-        composeRule.onNodeWithText("发布记录").assertIsDisplayed()
+        composeRule.onNodeWithText("检查更新").assertIsDisplayed()
+        composeRule.onNodeWithText("意见反馈").assertIsDisplayed()
+        // 下半屏的条目要滚进来才算显示
+        composeRule.onNodeWithText("源代码").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("发布记录").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aboutPageShowsUpdateStatusWhenKnown() {
+        setContent(
+            HomeUiState(
+                isSettingsOpen = true,
+                currentVersion = "1.0.2",
+                updateCheck = UpdateCheckUi.UpToDate,
+            ),
+        )
+
+        composeRule.onNodeWithText("关于").performScrollTo().performClick()
+
+        // 检查更新这一行右侧写着当前的结果，不用进去也知道
+        composeRule.onNodeWithText("已是最新").assertIsDisplayed()
     }
 
     @Test

@@ -18,6 +18,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.lucide.android)
     testImplementation(testFixtures(project(":domain")))
     testImplementation(project(":core:testing"))
     testImplementation(libs.turbine)
