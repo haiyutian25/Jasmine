@@ -6,20 +6,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -318,8 +315,6 @@ private fun ChatContent(
     modifier: Modifier = Modifier,
 ) {
     // 聊天区铺满整屏，不预留标题栏：悬浮胶囊是独立浮层，盖在内容之上。
-    val imeInsets = WindowInsets.ime
-    val navigationBarInsets = WindowInsets.navigationBars
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -333,16 +328,13 @@ private fun ChatContent(
             )
         }
 
-        // 键盘弹出时整块内容（记录 + 输入框）向上平移键盘高度：底部贴着键盘顶，
-        // 最新一条消息随内容区底边一起上移；不滚动列表、不改动滚动位置。
+        // 键盘弹出时「压缩」而不是「平移」：把键盘高度作为内边距加在整块内容底部，
+        // 输入框随之上移贴住键盘顶，聊天区的可视高度变矮，消息本身不会被整体推走。
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(navigationBarInsets.only(WindowInsetsSides.Bottom))
-                .offset {
-                    val lift = imeInsets.getBottom(this) - navigationBarInsets.getBottom(this)
-                    IntOffset(0, -lift.coerceAtLeast(0))
-                },
+                .imePadding()
+                .navigationBarsPadding(),
         ) {
             if (state.messages.isEmpty()) {
                 Spacer(Modifier.weight(1f))
@@ -435,6 +427,8 @@ private fun Composer(
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 光标跟着内容走：多行写满、键盘占掉下半屏时，把输入框带回可见范围
+    val bringIntoView = remember { BringIntoViewRequester() }
 
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -452,9 +446,12 @@ private fun Composer(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                enabled = !state.isSending,
+                // 发送时不禁用输入框：一禁用就会丢焦点、键盘被收起来；这里让键盘保持原样
                 maxLines = 5,
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .bringIntoViewRequester(bringIntoView)
+                    .padding(vertical = 12.dp),
                 decorationBox = { innerTextField ->
                     Box {
                         if (draft.isEmpty()) {
@@ -491,6 +488,13 @@ private fun Composer(
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", modifier = Modifier.size(18.dp))
                 }
             }
+        }
+    }
+
+    // 每次内容变化都把输入框本身带回可见范围：多行写满时不会把正在写的那一行留在视野外
+    LaunchedEffect(draft) {
+        if (draft.isNotEmpty()) {
+            bringIntoView.bringIntoView()
         }
     }
 }
