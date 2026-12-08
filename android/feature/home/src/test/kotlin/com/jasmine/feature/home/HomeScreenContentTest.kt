@@ -454,7 +454,7 @@ class HomeScreenContentTest {
     fun emptyConversationShowsBrandedHint() {
         setContent(HomeUiState(settings = configured()))
         composeRule.onNodeWithText("开始和茉莉聊天").assertIsDisplayed()
-        composeRule.onNodeWithText("给茉莉发消息").assertIsDisplayed()
+        composeRule.onNodeWithText("问茉莉任何事").assertIsDisplayed()
     }
 
     @Test

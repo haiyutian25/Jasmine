@@ -1,6 +1,10 @@
 package com.jasmine.feature.home
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,13 +30,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,14 +48,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.R as LucideR
 import com.jasmine.core.designsystem.JasmineTheme
 import com.jasmine.core.designsystem.floating.FloatingActionBadge
 import com.jasmine.core.designsystem.floating.FloatingActionItem
@@ -304,6 +314,13 @@ private fun HomePlaceholderPage(@StringRes titleRes: Int) {
 /** 顶部悬浮栏占用的高度：topMargin 6dp + containerHeight 44dp，再留 6dp 呼吸空间。 */
 private val ChatTopBand = 56.dp
 
+/** 输入卡的形状与尺寸，取自原型：22dp 圆角、1dp 描边、36dp 发送键、32dp 模型胶囊。 */
+private val ComposerCorner = 22.dp
+private val ComposerBorderWidth = 1.dp
+private val ComposerSendSize = 36.dp
+private val ComposerPillHeight = 32.dp
+private const val ComposerDisabledAlpha = 0.35f
+
 @Composable
 private fun ChatContent(
     state: HomeUiState,
@@ -352,7 +369,13 @@ private fun ChatContent(
                 }
             }
 
-            Composer(state = state, draft = draft, onDraftChange = onDraftChange, onSend = onSend)
+            Composer(
+                state = state,
+                draft = draft,
+                onDraftChange = onDraftChange,
+                onSend = onSend,
+                onOpenSettings = onOpenSettings,
+            )
         }
     }
 }
@@ -419,45 +442,65 @@ private fun MessageRow(message: HomeMessageUi) {
     }
 }
 
+/**
+ * 输入区：原型是一张圆角卡片——上面写字，下面一行是模型胶囊和圆形发送键，
+ * 聚焦时描边换成主题色。@ 引用文件与 / 命令还没有对应能力，先不画那两条菜单。
+ */
 @Composable
 private fun Composer(
     state: HomeUiState,
     draft: String,
     onDraftChange: (String) -> Unit,
     onSend: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var focused by remember { mutableStateOf(false) }
     // 光标跟着内容走：多行写满、键盘占掉下半屏时，把输入框带回可见范围
     val bringIntoView = remember { BringIntoViewRequester() }
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
+        shape = RoundedCornerShape(ComposerCorner),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = ComposerBorderWidth,
+            color = if (focused) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             BasicTextField(
                 value = draft,
                 onValueChange = onDraftChange,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                // 发送时不禁用输入框：一禁用就会丢焦点、键盘被收起来；这里让键盘保持原样
-                maxLines = 5,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                // 发送时不禁用输入框：一禁用就会丢焦点、键盘被收起来
+                minLines = 2,
+                maxLines = 6,
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .bringIntoViewRequester(bringIntoView)
-                    .padding(vertical = 12.dp),
+                    .onFocusChanged { focused = it.isFocused }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 decorationBox = { innerTextField ->
                     Box {
                         if (draft.isEmpty()) {
                             Text(
-                                text = if (state.settingsConfigured) "给茉莉发消息" else "请先完成模型设置",
-                                style = MaterialTheme.typography.bodyLarge,
+                                text = if (state.settingsConfigured) {
+                                    "问茉莉任何事"
+                                } else {
+                                    "请先完成模型设置"
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -465,28 +508,23 @@ private fun Composer(
                     }
                 },
             )
-            FilledIconButton(
-                onClick = {
-                    onDraftChange("")
-                    onSend(draft)
-                },
-                enabled = draft.isNotBlank() && !state.isSending,
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier.size(40.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (state.isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送", modifier = Modifier.size(18.dp))
-                }
+                ComposerModelPill(
+                    model = state.settings?.model.orEmpty(),
+                    onClick = onOpenSettings,
+                )
+                ComposerSendButton(
+                    sending = state.isSending,
+                    enabled = draft.isNotBlank() && !state.isSending,
+                    onClick = {
+                        onDraftChange("")
+                        onSend(draft)
+                    },
+                )
             }
         }
     }
@@ -495,6 +533,70 @@ private fun Composer(
     LaunchedEffect(draft) {
         if (draft.isNotEmpty()) {
             bringIntoView.bringIntoView()
+        }
+    }
+}
+
+/** 左下角的模型胶囊：显示当前用的模型，点一下进供应商设置去换。 */
+@Composable
+private fun ComposerModelPill(model: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(ComposerBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.height(ComposerPillHeight),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = model.ifBlank { stringResource(R.string.settings_provider_unconfigured) },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 190.dp),
+            )
+        }
+    }
+}
+
+/** 右侧的圆形发送键：能发时是实心主题色，发不出去时淡下去；生成中换成转圈。 */
+@Composable
+private fun ComposerSendButton(
+    sending: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val sendLabel = "发送"
+    Box(
+        modifier = Modifier
+            .size(ComposerSendSize)
+            .clip(CircleShape)
+            .background(
+                MaterialTheme.colorScheme.primary.copy(
+                    alpha = if (enabled || sending) 1f else ComposerDisabledAlpha,
+                ),
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = sendLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (sending) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            Image(
+                painter = painterResource(LucideR.drawable.lucide_ic_arrow_up),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
